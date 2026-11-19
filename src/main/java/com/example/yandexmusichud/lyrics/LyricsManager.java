@@ -97,6 +97,9 @@ public class LyricsManager {
     private List<LyricLine> cachedSprintChunks = new ArrayList<LyricLine>();
     private LyricLine lastSpawnedSprintChunk = null;
     private int sprintChunkIndex = 0;
+    private LyricLine cachedOneWordParentLine = null;
+    private List<LyricLine> cachedOneWordChunks = new ArrayList<LyricLine>();
+    private LyricLine lastSpawnedOneWordChunk = null;
     private final AtomicLong currentFetchId = new AtomicLong(0L);
     private volatile String activeFetchTrackKey = null;
     private volatile long lastFetchedDurationMs = 0L;
@@ -391,6 +394,25 @@ public class LyricsManager {
         if (lines == null || lines.isEmpty()) {
             return null;
         }
+        boolean oneWord = HudConfig.INSTANCE.subtitlesOneWordMode;
+        if (oneWord && activeLine != null && !this.cachedOneWordChunks.isEmpty()) {
+            int cIdx = -1;
+            for (int i = 0; i < this.cachedOneWordChunks.size(); ++i) {
+                LyricLine chunk = this.cachedOneWordChunks.get(i);
+                if (chunk == activeLine || (chunk != null && chunk.startMs == activeLine.startMs && Objects.equals(chunk.text, activeLine.text))) {
+                    cIdx = i;
+                    break;
+                }
+            }
+            if (cIdx >= 0) {
+                if (cIdx + 1 < this.cachedOneWordChunks.size()) {
+                    return this.cachedOneWordChunks.get(cIdx + 1);
+                }
+                if (this.cachedOneWordParentLine != null) {
+                    activeLine = this.cachedOneWordParentLine;
+                }
+            }
+        }
         if (activeLine != null) {
             int idx = -1;
             for (int i = 0; i < lines.size(); ++i) {
@@ -412,7 +434,14 @@ public class LyricsManager {
                 for (int j = idx + 1; j < lines.size(); ++j) {
                     LyricLine next = lines.get(j);
                     if (next != null && next.text != null && !next.text.isBlank()) {
-                        return (next.startMs - currentPosMs <= 25000L) ? next : null;
+                        if (next.startMs - currentPosMs > 25000L) {
+                            return null;
+                        }
+                        if (oneWord) {
+                            List<LyricLine> nextChunks = this.splitLineIntoChunks(next, 1);
+                            return nextChunks.isEmpty() ? next : nextChunks.get(0);
+                        }
+                        return next;
                     }
                 }
                 return null;
@@ -421,6 +450,10 @@ public class LyricsManager {
         for (int i = 0; i < lines.size(); ++i) {
             LyricLine line = lines.get(i);
             if (line != null && line.text != null && !line.text.isBlank() && line.startMs > currentPosMs && line.startMs - currentPosMs <= 8000L) {
+                if (oneWord) {
+                    List<LyricLine> nextChunks = this.splitLineIntoChunks(line, 1);
+                    return nextChunks.isEmpty() ? line : nextChunks.get(0);
+                }
                 return line;
             }
         }
@@ -469,6 +502,9 @@ public class LyricsManager {
             this.lastSpawnedSprintChunk = null;
             this.cachedSprintLine = null;
             this.cachedSprintChunks.clear();
+            this.cachedOneWordParentLine = null;
+            this.cachedOneWordChunks.clear();
+            this.lastSpawnedOneWordChunk = null;
             this.activeBubbles.removeIf(b -> !b.isLiveCaption);
             this.acousticMismatchStrikes.set(0);
             this.lastAcousticCheckTime = System.currentTimeMillis();
@@ -540,11 +576,17 @@ public class LyricsManager {
             this.lastSpawnedSprintChunk = null;
             this.cachedSprintLine = null;
             this.cachedSprintChunks.clear();
+            this.cachedOneWordParentLine = null;
+            this.cachedOneWordChunks.clear();
+            this.lastSpawnedOneWordChunk = null;
             return;
         }
         if (this.lastSpawnedLine != null && currentPosMs < this.lastSpawnedLine.startMs - 400L) {
             this.lastSpawnedLine = null;
             this.lastSpawnedSprintChunk = null;
+        }
+        if (this.lastSpawnedOneWordChunk != null && currentPosMs < this.lastSpawnedOneWordChunk.startMs - 400L) {
+            this.lastSpawnedOneWordChunk = null;
         }
         if (lines == null || lines.isEmpty()) {
             if (!HudConfig.INSTANCE.liveSubtitlesEnabled) {
@@ -558,7 +600,7 @@ public class LyricsManager {
                 if ((this.onTheFlyTracks.contains(trackKey) || this.failedFetchTimes.containsKey(trackKey)) && !trackKey.equals(this.activeFetchTrackKey)) {
                     this.liveAudioGenerator.tickIfNeeded(state, trackKey);
                 }
-                if (HudConfig.INSTANCE.liveWordByWord) {
+                if (HudConfig.INSTANCE.liveWordByWord || HudConfig.INSTANCE.subtitlesOneWordMode) {
                     this.drainLiveWordQueue(state, trackKey, now, screenWidth, screenHeight);
                 }
             }
@@ -589,12 +631,24 @@ public class LyricsManager {
         isSprinting = physicallySprinting || (now - this.lastSprintActiveTime < 1000L);
         if (modeIs3D && HudConfig.INSTANCE.sprintWordsEnabled && isSprinting) {
             this.lastSpawnedLine = null;
+            this.cachedOneWordParentLine = null;
+            this.cachedOneWordChunks.clear();
+            this.lastSpawnedOneWordChunk = null;
             this.activeBubbles.removeIf(b -> !b.isFastPaced);
             this.updateSprint3DBubbles(activeLine, currentPosMs);
+        } else if (HudConfig.INSTANCE.subtitlesOneWordMode) {
+            this.lastSpawnedLine = null;
+            this.lastSpawnedSprintChunk = null;
+            this.cachedSprintLine = null;
+            this.cachedSprintChunks.clear();
+            this.updateOneWordBubbles(activeLine, currentPosMs, screenWidth, screenHeight, effectiveMode, now);
         } else {
             this.lastSpawnedSprintChunk = null;
             this.cachedSprintLine = null;
             this.cachedSprintChunks.clear();
+            this.cachedOneWordParentLine = null;
+            this.cachedOneWordChunks.clear();
+            this.lastSpawnedOneWordChunk = null;
             if (activeLine != null) {
                 boolean modeIsBlock = "WORLD_BLOCK".equalsIgnoreCase(effectiveMode) || "WORLD_SURFACE".equalsIgnoreCase(effectiveMode);
                 if (activeLine != this.lastSpawnedLine) {
@@ -610,6 +664,38 @@ public class LyricsManager {
         }
     }
 
+    private void updateOneWordBubbles(LyricLine activeLine, long currentPosMs, int screenWidth, int screenHeight, String effectiveMode, long now) {
+        if (activeLine == null) {
+            this.cachedOneWordParentLine = null;
+            this.cachedOneWordChunks.clear();
+            this.lastSpawnedOneWordChunk = null;
+            return;
+        }
+        if (activeLine != this.cachedOneWordParentLine) {
+            this.cachedOneWordParentLine = activeLine;
+            this.cachedOneWordChunks = this.splitLineIntoChunks(activeLine, 1);
+            this.lastSpawnedOneWordChunk = null;
+        }
+        LyricLine activeChunk = null;
+        for (int i = this.cachedOneWordChunks.size() - 1; i >= 0; --i) {
+            LyricLine chunk = this.cachedOneWordChunks.get(i);
+            long leadMs = i == 0 ? 45L : 25L;
+            if (currentPosMs < chunk.startMs - leadMs || currentPosMs >= chunk.endMs) continue;
+            activeChunk = chunk;
+            break;
+        }
+        if (activeChunk != null) {
+            boolean modeIsBlock = "WORLD_BLOCK".equalsIgnoreCase(effectiveMode) || "WORLD_SURFACE".equalsIgnoreCase(effectiveMode);
+            if (activeChunk != this.lastSpawnedOneWordChunk) {
+                this.lastSpawnedOneWordChunk = activeChunk;
+                this.spawnBubble(activeChunk, screenWidth, screenHeight);
+            } else if (modeIsBlock && (!this.hasBlockAttachedBubble() || this.activeBubbles.isEmpty()) && now - this.lastBlockRaycastTime > 250L) {
+                this.lastBlockRaycastTime = now;
+                this.tryAttachToBlock(activeChunk);
+            }
+        }
+    }
+
     private void updateSprint3DBubbles(LyricLine activeLine, long currentPosMs) {
         if (activeLine == null) {
             this.cachedSprintLine = null;
@@ -619,7 +705,7 @@ public class LyricsManager {
         }
         if (activeLine != this.cachedSprintLine) {
             this.cachedSprintLine = activeLine;
-            int chunkSize = Math.max(1, Math.min(3, HudConfig.INSTANCE.sprintWordsChunkSize));
+            int chunkSize = HudConfig.INSTANCE.subtitlesOneWordMode ? 1 : Math.max(1, Math.min(3, HudConfig.INSTANCE.sprintWordsChunkSize));
             this.cachedSprintChunks = this.splitLineIntoChunks(activeLine, chunkSize);
             this.lastSpawnedSprintChunk = null;
             this.sprintChunkIndex = 0;
@@ -680,15 +766,16 @@ public class LyricsManager {
         return sb.toString();
     }
 
-    private List<LyricLine> splitLineIntoChunks(LyricLine line, int chunkSize) {
+    public List<LyricLine> splitLineIntoChunks(LyricLine line, int chunkSize) {
         ArrayList<LyricLine> chunks = new ArrayList<LyricLine>();
         if (line == null || line.text.isEmpty()) {
             return chunks;
         }
+        int safeChunkSize = Math.max(1, chunkSize);
         if (line.words != null && !line.words.isEmpty()) {
             List<LyricLine.Word> words = line.words;
-            for (int i = 0; i < words.size(); i += chunkSize) {
-                int endIdx = Math.min(i + chunkSize, words.size());
+            for (int i = 0; i < words.size(); i += safeChunkSize) {
+                int endIdx = Math.min(i + safeChunkSize, words.size());
                 List<LyricLine.Word> subWords = words.subList(i, endIdx);
                 StringBuilder taggedSb = new StringBuilder();
                 StringBuilder plainSb = new StringBuilder();
@@ -713,6 +800,12 @@ public class LyricsManager {
                 long chunkVocalDur = Math.max(70L, vocalEnd - startMs);
                 long trailLinger = Math.max(160L, Math.min(420L, (long)((float)chunkVocalDur * 1.15f)));
                 long endMs = vocalEnd + trailLinger;
+                if (endIdx < words.size()) {
+                    long nextStartMs = words.get(endIdx).startMs();
+                    if (nextStartMs > endMs && nextStartMs - vocalEnd <= 900L) {
+                        endMs = nextStartMs + 80L;
+                    }
+                }
                 chunks.add(new LyricLine(startMs, endMs, vocalEnd, taggedSb.toString(), newWordList));
             }
         } else {
@@ -733,20 +826,36 @@ public class LyricsManager {
             }
             long rawDur = line.vocalEndMs - line.startMs;
             long lineDur = Math.max(rawDur, 200L);
-            for (int i = 0; i < validTokens.size(); i += chunkSize) {
-                int endIdx = Math.min(i + chunkSize, validTokens.size());
+            for (int i = 0; i < validTokens.size(); i += safeChunkSize) {
+                int endIdx = Math.min(i + safeChunkSize, validTokens.size());
                 StringBuilder taggedChunk = new StringBuilder();
+                StringBuilder plainChunk = new StringBuilder();
+                ArrayList<LyricLine.Word> newWordList = new ArrayList<LyricLine.Word>();
                 for (int tIdx = i; tIdx < endIdx; ++tIdx) {
-                    if (tIdx > i) taggedChunk.append(" ");
+                    if (tIdx > i) {
+                        taggedChunk.append(" ");
+                        plainChunk.append(" ");
+                    }
                     int[] b = tokenBounds.get(tIdx);
+                    String plainTok = validTokens.get(tIdx);
+                    int charStart = plainChunk.length();
+                    plainChunk.append(plainTok);
+                    int charEnd = plainChunk.length();
                     taggedChunk.append(this.reconstructTaggedSubstring(line, b[0], b[1]));
+                    long wStart = line.startMs + (long)((double)tIdx / (double)validTokens.size() * (double)lineDur);
+                    long wEnd = line.startMs + (long)((double)(tIdx + 1) / (double)validTokens.size() * (double)lineDur);
+                    newWordList.add(new LyricLine.Word(wStart, Math.max(wStart + 60L, wEnd), plainTok, charStart, charEnd));
                 }
                 long startMs = line.startMs + (long)((double)i / (double)validTokens.size() * (double)lineDur);
                 long vocalEnd = line.startMs + (long)((double)endIdx / (double)validTokens.size() * (double)lineDur);
                 long chunkVocalDur = Math.max(70L, vocalEnd - startMs);
                 long trailLinger = Math.max(160L, Math.min(420L, (long)((float)chunkVocalDur * 1.15f)));
                 long endMs = vocalEnd + trailLinger;
-                chunks.add(new LyricLine(startMs, endMs, vocalEnd, taggedChunk.toString(), List.of()));
+                if (endIdx < validTokens.size()) {
+                    long nextStartMs = line.startMs + (long)((double)endIdx / (double)validTokens.size() * (double)lineDur);
+                    endMs = Math.max(endMs, nextStartMs + 80L);
+                }
+                chunks.add(new LyricLine(startMs, endMs, vocalEnd, taggedChunk.toString(), newWordList));
             }
         }
         return chunks;
@@ -814,22 +923,22 @@ public class LyricsManager {
         if (physicallySprinting) {
             this.lastSprintActiveTime = now;
         }
-        boolean isSprinting = physicallySprinting || (now - this.lastSprintActiveTime < 1000L);
+        boolean fastPaced = HudConfig.INSTANCE.subtitlesOneWordMode;
         String mode = this.resolveEffectiveMode(this.lastKnownState);
         if ("CHAT".equalsIgnoreCase(mode)) {
             this.postLineToChat(line, this.lastKnownState);
             return;
         }
         if ("WORLD_BLOCK".equalsIgnoreCase(mode) || "WORLD_SURFACE".equalsIgnoreCase(mode)) {
-            this.spawnBlockAttachedBubble(line, isSprinting);
+            this.spawnBlockAttachedBubble(line, fastPaced);
         } else if ("WORLD_FOLLOW".equalsIgnoreCase(mode)) {
-            this.spawn3DFollowBubble(line, isSprinting);
+            this.spawn3DFollowBubble(line, fastPaced);
         } else if ("WORLD_3D".equalsIgnoreCase(mode)) {
-            this.spawn3DWorldBubble(line, isSprinting);
+            this.spawn3DWorldBubble(line, fastPaced);
         } else if ("HUD_BOTTOM".equalsIgnoreCase(mode) || "KARAOKE".equalsIgnoreCase(mode)) {
-            this.spawn2DBottomBubble(line, screenWidth, screenHeight, isSprinting);
+            this.spawn2DBottomBubble(line, screenWidth, screenHeight, fastPaced);
         } else {
-            this.spawn2DRandomBubble(line, screenWidth, screenHeight, isSprinting);
+            this.spawn2DRandomBubble(line, screenWidth, screenHeight, fastPaced);
         }
     }
 
@@ -844,17 +953,32 @@ public class LyricsManager {
         boolean isFollowMode = "WORLD_FOLLOW".equalsIgnoreCase(mode);
         boolean isRandomMode = "SCREEN_RANDOM".equalsIgnoreCase(mode) || "HUD_RANDOM".equalsIgnoreCase(mode);
         for (SubtitleBubble b : this.activeBubbles) {
+            boolean isBubbleMiside = isCurrentMiside || (b.line != null && b.line.hasMisideAnim());
             if (b.isExplosionAnim()) {
                 b.startFadeOutExplosion(now);
             } else if (isFollowMode && b.followPlayer) {
-                b.followVerticalOffset += 0.36f;
-                b.startFadeOutFast(now);
+                if (isBubbleMiside) {
+                    b.followPlayer = false;
+                    b.charGroundTargetY = null;
+                    b.startFadeOut(now);
+                } else if (newBubble.isFastPaced || HudConfig.INSTANCE.subtitlesOneWordMode) {
+                    b.followVerticalOffset += 0.22f;
+                    b.startFadeOutWord(now);
+                } else {
+                    b.followVerticalOffset += 0.36f;
+                    b.startFadeOutFast(now);
+                }
             } else if (isKaraokeMode) {
-                b.startFadeOutKaraoke(now);
+                if (newBubble.isFastPaced || HudConfig.INSTANCE.subtitlesOneWordMode) {
+                    b.startFadeOutWord(now);
+                } else {
+                    b.startFadeOutKaraoke(now);
+                }
             } else {
-                boolean isBubbleMiside = isCurrentMiside || (b.line != null && b.line.rawText != null && b.line.rawText.contains("<anim:miside>"));
                 if (isBubbleMiside || b.worldPos != null || isRandomMode) {
                     b.startFadeOut(now);
+                } else if (newBubble.isFastPaced || HudConfig.INSTANCE.subtitlesOneWordMode) {
+                    b.startFadeOutWord(now);
                 } else {
                     b.startFadeOutFast(now);
                 }
@@ -1185,6 +1309,12 @@ public class LyricsManager {
         bubble.followYawOffsetDeg = zone[0];
         bubble.followPitchOffsetDeg = zone[1];
         bubble.followDistOffset = zone[2];
+        bubble.followAnglesInit = true;
+        bubble.followSmoothedYawDeg = yawDeg;
+        bubble.followSmoothedPitchDeg = pitchDeg;
+        bubble.followYawVel = 0.0f;
+        bubble.followPitchVel = 0.0f;
+        bubble.followCurrentVertOffset = 0.0f;
         return bubble;
     }
 
@@ -1666,7 +1796,7 @@ public class LyricsManager {
         if ("OFF".equalsIgnoreCase(mode)) {
             return;
         }
-        if (HudConfig.INSTANCE.liveWordByWord && !"CHAT".equalsIgnoreCase(mode)) {
+        if ((HudConfig.INSTANCE.liveWordByWord || HudConfig.INSTANCE.subtitlesOneWordMode) && !"CHAT".equalsIgnoreCase(mode)) {
             List<LiveWordCue> cues = LyricsManager.planLiveWordCues(trackKey, line, this.liveWordQueue.size(), System.currentTimeMillis());
             if (!cues.isEmpty()) {
                 while (this.liveWordQueue.size() > 14) {

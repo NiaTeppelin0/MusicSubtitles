@@ -20,6 +20,12 @@ public class SubtitleBubble {
     public float followYawOffsetDeg = 0.0f;
     public float followPitchOffsetDeg = 0.0f;
     public float followDistOffset = 0.0f;
+    public boolean followAnglesInit = false;
+    public float followSmoothedYawDeg = 0.0f;
+    public float followSmoothedPitchDeg = 0.0f;
+    public float followYawVel = 0.0f;
+    public float followPitchVel = 0.0f;
+    public float followCurrentVertOffset = 0.0f;
     public long liveDurationMs = 3500L;
     public float[] charGroundTargetY = null;
     public CharPhysics[] charPhysics = null;
@@ -68,10 +74,17 @@ public class SubtitleBubble {
         }
     }
 
+    public void startFadeOutWord(long nowMs) {
+        if (this.fadeOutStartSystemTimeMs < 0L || this.fadeOutDurationMs > 220L) {
+            this.fadeOutStartSystemTimeMs = nowMs;
+            this.fadeOutDurationMs = 220L;
+        }
+    }
+
     public void startFadeOutExplosion(long nowMs) {
         if (this.fadeOutStartSystemTimeMs < 0L) {
             this.fadeOutStartSystemTimeMs = nowMs;
-            this.fadeOutDurationMs = 920L;
+            this.fadeOutDurationMs = this.isFastPaced ? 560L : 920L;
         }
     }
 
@@ -118,89 +131,94 @@ public class SubtitleBubble {
         if ((age = currentTimeMs - this.spawnSystemTimeMs) < 0L) {
             return 0.0f;
         }
-        if (this.isFastPaced) {
-            if (age < 60L) {
-                float t = (float)age / 60.0f;
-                return 0.85f + 0.18f * SubtitleBubble.easeOutBack(t);
-            }
-            return 1.0f;
-        }
+        float timeScale = this.isFastPaced ? 0.55f : 1.0f;
         switch (anim.toUpperCase(java.util.Locale.ROOT)) {
             case "ELASTIC_POP": {
-                if (age < 450L) {
-                    float t = (float)age / 450.0f;
+                long dur = Math.max(120L, (long)(450.0f * timeScale));
+                if (age < dur) {
+                    float t = (float)age / (float)dur;
                     return 0.5f + 0.5f * (1.0f + 0.75f * (float)(Math.sin((double)t * Math.PI * 2.5) * Math.exp((double)(-t) * 3.5)));
                 }
                 return 1.0f;
             }
             case "WAVE_FLOAT": {
-                float base = age < 300L ? 0.7f + 0.3f * SubtitleBubble.easeOutCubic((float)age / 300.0f) : 1.0f;
+                long dur = Math.max(90L, (long)(300.0f * timeScale));
+                float base = age < dur ? 0.7f + 0.3f * SubtitleBubble.easeOutCubic((float)age / (float)dur) : 1.0f;
                 return base + 0.035f * (float)Math.sin((double)(currentTimeMs - this.spawnSystemTimeMs) / 380.0);
             }
             case "SLIDE_FADE": {
-                if (age < 280L) {
-                    return 0.82f + 0.18f * SubtitleBubble.easeOutCubic((float)age / 280.0f);
+                long dur = Math.max(85L, (long)(280.0f * timeScale));
+                if (age < dur) {
+                    return 0.82f + 0.18f * SubtitleBubble.easeOutCubic((float)age / (float)dur);
                 }
                 return 1.0f;
             }
             case "PULSE_GLOW": {
-                float base = age < 220L ? (float)age / 220.0f : 1.0f;
+                long dur = Math.max(75L, (long)(220.0f * timeScale));
+                float base = age < dur ? (float)age / (float)dur : 1.0f;
                 return base + 0.045f * (float)Math.sin((double)(currentTimeMs - this.spawnSystemTimeMs) / 180.0);
             }
             case "CLASSIC": {
-                if (age < 180L) {
-                    return (float)age / 180.0f;
+                long dur = Math.max(60L, (long)(180.0f * timeScale));
+                if (age < dur) {
+                    return (float)age / (float)dur;
                 }
                 return 1.0f;
             }
             case "EXPLOSION": {
-                if (age < 180L) {
-                    float t = (float)age / 180.0f;
+                long dur = Math.max(70L, (long)(180.0f * timeScale));
+                if (age < dur) {
+                    float t = (float)age / (float)dur;
                     return 0.78f + 0.22f * SubtitleBubble.easeOutBack(t);
                 }
                 return 1.0f;
             }
             case "KARAOKE_LINE": {
-                if (age < 180L) {
-                    return 0.94f + 0.06f * SubtitleBubble.easeOutCubic((float)age / 180.0f);
+                long dur = Math.max(70L, (long)(180.0f * timeScale));
+                if (age < dur) {
+                    return 0.94f + 0.06f * SubtitleBubble.easeOutCubic((float)age / (float)dur);
                 }
                 return 1.0f;
             }
             case "KARAOKE_SHAKE": {
-                if (age < 200L) {
-                    float t = (float)age / 200.0f;
+                long dur = Math.max(75L, (long)(200.0f * timeScale));
+                if (age < dur) {
+                    float t = (float)age / (float)dur;
                     return 0.86f + 0.14f * SubtitleBubble.easeOutBack(t);
                 }
                 return 1.0f;
             }
             case "BLUR_FOCUS": {
-                if (age < 380L) {
-                    return 0.92f + 0.08f * SubtitleBubble.easeOutCubic((float)age / 380.0f);
+                long dur = Math.max(110L, (long)(380.0f * timeScale));
+                if (age < dur) {
+                    return 0.92f + 0.08f * SubtitleBubble.easeOutCubic((float)age / (float)dur);
                 }
                 return 1.0f;
             }
         }
-        if (age < 320L) {
-            float t = (float)age / 320.0f;
-            return 0.88f + 0.12f * SubtitleBubble.easeOutCubic(t);
+        long defaultDur = this.isFastPaced ? 110L : 320L;
+        if (age < defaultDur) {
+            float t = (float)age / (float)defaultDur;
+            return this.isFastPaced
+                ? (0.85f + 0.15f * SubtitleBubble.easeOutBack(t))
+                : (0.88f + 0.12f * SubtitleBubble.easeOutCubic(t));
         }
         return 1.0f;
     }
 
     public float getOffsetX(long currentTimeMs) {
-        if (this.isFastPaced) {
-            return 0.0f;
-        }
         String anim = HudConfig.INSTANCE.subtitlesAnimation;
         long age = currentTimeMs - this.spawnSystemTimeMs;
-        float drift = (float)Math.cos((double)(currentTimeMs - this.spawnSystemTimeMs) / 840.0) * 1.0f;
+        float drift = this.isFastPaced ? 0.0f : (float)Math.cos((double)age / 840.0) * 1.0f;
         if ("SLIDE_FADE".equalsIgnoreCase(anim)) {
-            if (age < 320L) {
-                float t = (float)age / 320.0f;
-                return -28.0f * (1.0f - t * t * t) + drift;
+            long slideDur = this.isFastPaced ? 150L : 320L;
+            if (age < slideDur) {
+                float t = (float)age / (float)slideDur;
+                float dist = this.isFastPaced ? -18.0f : -28.0f;
+                return dist * (1.0f - t * t * t) + drift;
             }
         } else if ("WAVE_FLOAT".equalsIgnoreCase(anim)) {
-            return (float)Math.sin((double)(currentTimeMs - this.spawnSystemTimeMs) / 600.0) * 2.5f + drift;
+            return (float)Math.sin((double)age / 600.0) * (this.isFastPaced ? 1.5f : 2.5f) + drift;
         }
         return drift;
     }
@@ -209,25 +227,22 @@ public class SubtitleBubble {
         float t;
         String anim = HudConfig.INSTANCE.subtitlesAnimation;
         long age = currentTimeMs - this.spawnSystemTimeMs;
-        float breath = (float)Math.sin((double)(currentTimeMs - this.spawnSystemTimeMs) / 520.0) * 1.8f;
+        float breath = (float)Math.sin((double)age / 520.0) * (this.isFastPaced ? 0.9f : 1.8f);
         float kineticEntry = 0.0f;
-        if (this.isFastPaced) {
-            if (age < 60L) {
-                float t2 = (float)age / 60.0f;
-                kineticEntry = 3.0f * (1.0f - t2 * t2);
-            }
-            return kineticEntry;
-        }
-        if (age < 320L) {
-            t = (float)age / 320.0f;
-            kineticEntry = 10.0f * (1.0f - SubtitleBubble.easeOutCubic(t));
+        long entryDur = this.isFastPaced ? 110L : 320L;
+        if (age < entryDur) {
+            t = (float)age / (float)entryDur;
+            kineticEntry = (this.isFastPaced ? 5.0f : 10.0f) * (1.0f - SubtitleBubble.easeOutCubic(t));
         }
         if ("WAVE_FLOAT".equalsIgnoreCase(anim)) {
-            return (float)Math.sin((double)(currentTimeMs - this.spawnSystemTimeMs) / 320.0) * 3.5f + breath + kineticEntry;
+            return (float)Math.sin((double)age / 320.0) * (this.isFastPaced ? 2.2f : 3.5f) + breath + kineticEntry;
         }
-        if ("SLIDE_FADE".equalsIgnoreCase(anim) && age < 280L) {
-            t = (float)age / 280.0f;
-            return 10.0f * (1.0f - t * t) + breath;
+        if ("SLIDE_FADE".equalsIgnoreCase(anim)) {
+            long slideDur = this.isFastPaced ? 140L : 280L;
+            if (age < slideDur) {
+                t = (float)age / (float)slideDur;
+                return (this.isFastPaced ? 6.0f : 10.0f) * (1.0f - t * t) + breath;
+            }
         }
         return breath + kineticEntry;
     }
@@ -301,7 +316,8 @@ public class SubtitleBubble {
             return sysAlpha * Math.max(0.0f, Math.min(1.0f, fadeProgress));
         }
         boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (this.line != null && this.line.rawText != null && this.line.rawText.contains("<anim:miside>"));
-        long maxAge = isMiside ? 20000L : (this.isFastPaced ? 3000L : 12000L);
+        long lineSpan = (this.line != null && this.line.endMs > this.line.startMs) ? (this.line.endMs - this.line.startMs) : 1500L;
+        long maxAge = isMiside ? 20000L : (this.isFastPaced ? Math.max(4500L, lineSpan + 2500L) : 12000L);
         long ageRemaining = maxAge - ageSystem;
         if (ageRemaining <= 0L) {
             return 0.0f;
@@ -375,11 +391,12 @@ public class SubtitleBubble {
             return false;
         }
         boolean isExplosion = this.isExplosionAnim();
-        long expireBuffer = isMiside ? 6500L : (isExplosion ? 1050L : (this.isFastPaced ? 250L : 950L));
+        long expireBuffer = isMiside ? 6500L : (isExplosion ? 1050L : (this.isFastPaced ? 350L : 950L));
         if (this.line != null && trackPosMs > this.line.endMs + expireBuffer) {
             return true;
         }
-        long maxAge = isMiside ? 20000L : (this.isFastPaced ? 3000L : 12000L);
+        long lineSpan = (this.line != null && this.line.endMs > this.line.startMs) ? (this.line.endMs - this.line.startMs) : 1500L;
+        long maxAge = isMiside ? 20000L : (this.isFastPaced ? Math.max(4500L, lineSpan + 2500L) : 12000L);
         return currentTimeMs - this.spawnSystemTimeMs > maxAge;
     }
 

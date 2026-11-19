@@ -1116,6 +1116,9 @@ public class LyricLine {
 
     public boolean isSegmentActive(int charStart, int charEnd, long trackPosMs) {
         if (!this.words.isEmpty()) {
+            if (this.words.size() == 1 && trackPosMs >= this.startMs - 50L && trackPosMs <= this.vocalEndMs + 80L) {
+                return true;
+            }
             for (int i = charStart; i < charEnd; ++i) {
                 int wIdx = this.getWordIndexAt(i);
                 if (wIdx >= 0 && this.isWordActive(wIdx, trackPosMs)) {
@@ -1299,9 +1302,10 @@ public class LyricLine {
         if (animMode == null || !"BLUR_FOCUS".equalsIgnoreCase(animMode)) {
             return 0.0f;
         }
-        long enterDur = 460L;
-        long stagger = 18L;
-        long exitDur = 380L;
+        long vocalSpan = Math.max(80L, this.vocalEndMs - this.startMs);
+        long enterDur = vocalSpan < 650L ? Math.max(90L, vocalSpan * 42L / 100L) : 460L;
+        long stagger = vocalSpan < 650L ? Math.max(3L, (vocalSpan / 5L) / Math.max(1, this.text.length())) : 18L;
+        long exitDur = vocalSpan < 650L ? Math.max(100L, vocalSpan / 2L) : 380L;
         long charEnterStart = this.startMs + (long)charIndex * stagger;
         float enterProgress = class_3532.method_15363((float)(trackPosMs - charEnterStart) / (float)enterDur, 0.0f, 1.0f);
         float blur = 1.0f - LyricLine.easeOutCubic(enterProgress);

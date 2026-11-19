@@ -134,6 +134,12 @@ implements ClientModInitializer {
                 ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §aТестовые 3D субтитры созданы на 15 секунд прямо перед вами!"));
                 return 1;
             }));
+            root.then(ClientCommandManager.literal("oneword").executes(ctx -> {
+                HudConfig.INSTANCE.subtitlesOneWordMode = !HudConfig.INSTANCE.subtitlesOneWordMode;
+                HudConfig.save();
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §fРежим §d«По 1 слову» §fдля всех субтитров: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§cВЫКЛ")));
+                return 1;
+            }));
             root.then(ClientCommandManager.literal("diag").executes(ctx -> {
                 class_310 mc = class_310.method_1551();
                 mc.execute(() -> mc.method_1507((class_437)new SystemDiagnosticsScreen(mc.field_1755, new KeybindSetupScreen(mc.field_1755))));

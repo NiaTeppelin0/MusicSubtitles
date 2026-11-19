@@ -72,6 +72,7 @@ public class HudConfig {
     public int subtitlesOffsetMs = 0;
     public boolean subtitlesVisibleInF1 = true;
     public String subtitlesAnimation = "KARAOKE_BOUNCE";
+    public boolean subtitlesOneWordMode = false;
     public int subtitlesActiveColor = -10496;
     public String subtitlesFont = "minecraft:default";
     public float subtitlesShakeSpeed = 0.65f;

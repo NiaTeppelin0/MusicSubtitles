@@ -867,30 +867,40 @@ extends class_437 {
             int fullW = this.panelWidth - (this.dockSide != 0 ? 16 : 20);
             boolean is3DMode = "WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
             if (is3DMode) {
-                ModernButtonWidget btnSprint = new ModernButtonWidget(contentX, contentY + 66, colW, 19, (class_2561)class_2561.method_43470("При беге: " + (HudConfig.INSTANCE.sprintWordsEnabled ? "§a1-2 сл." : "§7Строка")), b -> {
-                    HudConfig.INSTANCE.sprintWordsEnabled = !HudConfig.INSTANCE.sprintWordsEnabled;
+                int thirdW = (fullW - 8) / 3;
+                int thirdLastW = fullW - thirdW * 2 - 8;
+                ModernButtonWidget btnOneWord = new ModernButtonWidget(contentX, contentY + 66, thirdW, 19, (class_2561)class_2561.method_43470("1 слово: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§7ВЫКЛ")), b -> {
+                    HudConfig.INSTANCE.subtitlesOneWordMode = !HudConfig.INSTANCE.subtitlesOneWordMode;
+                    HudConfig.save();
+                    this.triggerFeedback("§d✦ Разбивка по 1 слову: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§cВЫКЛ"), 58879);
+                    this.buildTabWidgets();
+                });
+                this.method_37063(btnOneWord);
+                this.registerHelp(btnOneWord.method_46426(), btnOneWord.method_46427(), btnOneWord.method_25368(), btnOneWord.method_25364(), "По 1 слову", "Показывать субтитры строго по одному слову во всех режимах.", "Идеально для динамичных треков и коротких вспышек текста.");
+                String sprintLabel = !HudConfig.INSTANCE.sprintWordsEnabled ? "§7ВЫКЛ" : (HudConfig.INSTANCE.sprintWordsChunkSize == 1 ? "§a1 сл." : "§b2 сл.");
+                ModernButtonWidget btnSprint = new ModernButtonWidget(contentX + thirdW + 4, contentY + 66, thirdW, 19, (class_2561)class_2561.method_43470("Бег: " + sprintLabel), b -> {
+                    if (!HudConfig.INSTANCE.sprintWordsEnabled) {
+                        HudConfig.INSTANCE.sprintWordsEnabled = true;
+                        HudConfig.INSTANCE.sprintWordsChunkSize = 1;
+                    } else if (HudConfig.INSTANCE.sprintWordsChunkSize == 1) {
+                        HudConfig.INSTANCE.sprintWordsChunkSize = 2;
+                    } else {
+                        HudConfig.INSTANCE.sprintWordsEnabled = false;
+                    }
                     HudConfig.save();
                     this.buildTabWidgets();
                 });
                 this.method_37063(btnSprint);
-                this.registerHelp(btnSprint.method_46426(), btnSprint.method_46427(), btnSprint.method_25368(), btnSprint.method_25364(), "Слова при беге", "Показ слов короткими порциями во время спринта.", "Очень эффектно смотрится на бегу.");
-                int halfColW = (colW - 4) / 2;
-                ModernButtonWidget btnSprintSize = new ModernButtonWidget(contentX + colW + 4, contentY + 66, halfColW, 19, (class_2561)class_2561.method_43470("Порц: §b" + HudConfig.INSTANCE.sprintWordsChunkSize), b -> {
-                    HudConfig.INSTANCE.sprintWordsChunkSize = HudConfig.INSTANCE.sprintWordsChunkSize == 1 ? 2 : 1;
-                    HudConfig.save();
-                    this.buildTabWidgets();
-                });
-                this.method_37063(btnSprintSize);
-                this.registerHelp(btnSprintSize.method_46426(), btnSprintSize.method_46427(), btnSprintSize.method_25368(), btnSprintSize.method_25364(), "Слов за раз", "Сколько слов показывать на бегу: 1 или 2.", "2 слова читаются комфортнее всего.");
-                int btnTrailX = contentX + colW + 4 + halfColW + 4;
+                this.registerHelp(btnSprint.method_46426(), btnSprint.method_46427(), btnSprint.method_25368(), btnSprint.method_25364(), "Слова при беге", "Показ слов короткими порциями (1 или 2 слова) во время спринта.", "Нажмите для переключения: ВЫКЛ -> 1 сл. -> 2 сл.");
+                int btnTrailX = contentX + thirdW * 2 + 8;
                 int btnTrailY = contentY + 66;
                 String trailArrow = (this.activeDropdownId != null && "TRAIL".equals(this.activeDropdownId)) ? " §e▲" : " §7▼";
-                ModernButtonWidget btnTrail = new ModernButtonWidget(btnTrailX, btnTrailY, halfColW, 19, (class_2561)class_2561.method_43470("Шлейф: §e" + HudConfig.INSTANCE.sprintWordsTrailLength + trailArrow), b -> {
+                ModernButtonWidget btnTrail = new ModernButtonWidget(btnTrailX, btnTrailY, thirdLastW, 19, (class_2561)class_2561.method_43470("Шлейф: §e" + HudConfig.INSTANCE.sprintWordsTrailLength + trailArrow), b -> {
                     List<DropdownItem> items = new ArrayList<DropdownItem>();
                     for (String[] opt : TRAIL_OPTIONS) {
                         items.add(new DropdownItem(opt[0], opt[1], opt[2]));
                     }
-                    this.openDropdown("TRAIL", btnTrailX, btnTrailY, Math.max(halfColW, 92), items, () -> String.valueOf(HudConfig.INSTANCE.sprintWordsTrailLength), chosenKey -> {
+                    this.openDropdown("TRAIL", btnTrailX, btnTrailY, Math.max(thirdLastW, 92), items, () -> String.valueOf(HudConfig.INSTANCE.sprintWordsTrailLength), chosenKey -> {
                         try {
                             HudConfig.INSTANCE.sprintWordsTrailLength = Integer.parseInt(chosenKey);
                         } catch (Exception ignored) {
@@ -929,9 +939,17 @@ extends class_437 {
                 this.method_37063(sSprintHeight);
                 this.registerHelp(sSprintHeight.method_46426(), sSprintHeight.method_46427(), sSprintHeight.method_25368(), sSprintHeight.method_25364(), "Высота при беге", "Смещение слов выше или ниже уровня глаз.", "0.0 блоков держит слова по центру.");
             } else {
+                ModernButtonWidget btnOneWord = new ModernButtonWidget(contentX, contentY + 66, colW, 19, (class_2561)class_2561.method_43470("По 1 слову: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§7ВЫКЛ")), b -> {
+                    HudConfig.INSTANCE.subtitlesOneWordMode = !HudConfig.INSTANCE.subtitlesOneWordMode;
+                    HudConfig.save();
+                    this.triggerFeedback("§d✦ Разбивка по 1 слову: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§cВЫКЛ"), 58879);
+                    this.buildTabWidgets();
+                });
+                this.method_37063(btnOneWord);
+                this.registerHelp(btnOneWord.method_46426(), btnOneWord.method_46427(), btnOneWord.method_25368(), btnOneWord.method_25364(), "По 1 слову", "Показывать субтитры строго по одному слову во всех режимах.", "Работает в За игроком, Караоке, На блоках, Внизу и Случайно.");
                 boolean is3DOther = "WORLD_FOLLOW".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_BLOCK".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_SURFACE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
                 if (is3DOther) {
-                    ModernButtonWidget btnTest3D = new ModernButtonWidget(contentX, contentY + 66, fullW, 19, (class_2561)class_2561.method_43470("§b✦ Тест 3D субтитров"), b -> {
+                    ModernButtonWidget btnTest3D = new ModernButtonWidget(contentX + colW + 4, contentY + 66, colW, 19, (class_2561)class_2561.method_43470("§b✦ Тест 3D"), b -> {
                         if (YandexMusicHudMod.INSTANCE != null && YandexMusicHudMod.INSTANCE.getLyricsManager() != null) {
                             YandexMusicHudMod.INSTANCE.getLyricsManager().spawnTestBubble();
                         }
@@ -940,7 +958,7 @@ extends class_437 {
                     this.method_37063(btnTest3D);
                     this.registerHelp(btnTest3D.method_46426(), btnTest3D.method_46427(), btnTest3D.method_25368(), btnTest3D.method_25364(), "Тест 3D субтитров", "Создаёт тестовую 3D-строку на 15 секунд перед игроком.", "Удобно настроить дистанцию и размер прямо в игре.");
                 } else {
-                    ModernButtonWidget btnReset2D = new ModernButtonWidget(contentX, contentY + 66, fullW, 19, (class_2561)class_2561.method_43470("Сброс позиции 2D субтитров"), b -> {
+                    ModernButtonWidget btnReset2D = new ModernButtonWidget(contentX + colW + 4, contentY + 66, colW, 19, (class_2561)class_2561.method_43470("Сброс позиции 2D"), b -> {
                         HudConfig.INSTANCE.sub2DPositionX = 0.5;
                         HudConfig.INSTANCE.sub2DPositionY = 0.82;
                         HudConfig.save();

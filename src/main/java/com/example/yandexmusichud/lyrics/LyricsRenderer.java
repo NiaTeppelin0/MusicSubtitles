@@ -248,6 +248,75 @@ public class LyricsRenderer {
             .rotateX(vRad * 0.55f);
     }
 
+    public static float wrapDegrees(float deg) {
+        float d = deg % 360.0f;
+        if (d >= 180.0f) {
+            d -= 360.0f;
+        }
+        if (d < -180.0f) {
+            d += 360.0f;
+        }
+        return d;
+    }
+
+    public static float[] smoothDampAngleStep(float currentDeg, float targetDeg, float velocityDegPerSec, float smoothTimeSec, float maxLagDeg, float dtSec) {
+        float st = Math.max(0.001f, smoothTimeSec);
+        float dt = Math.max(1.0E-4f, Math.min(0.1f, dtSec));
+        float delta = LyricsRenderer.wrapDegrees(targetDeg - currentDeg);
+        if (maxLagDeg > 0.0f) {
+            if (delta > maxLagDeg) {
+                currentDeg = targetDeg - maxLagDeg;
+                delta = maxLagDeg;
+                if (velocityDegPerSec < 0.0f) {
+                    velocityDegPerSec = 0.0f;
+                }
+            } else if (delta < -maxLagDeg) {
+                currentDeg = targetDeg + maxLagDeg;
+                delta = -maxLagDeg;
+                if (velocityDegPerSec > 0.0f) {
+                    velocityDegPerSec = 0.0f;
+                }
+            }
+        }
+        float omega = 2.0f / st;
+        float x = omega * dt;
+        float exp = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+        float change = -delta;
+        float temp = (velocityDegPerSec + omega * change) * dt;
+        float newVel = (velocityDegPerSec - omega * temp) * exp;
+        float newAngle = (currentDeg - change) + (change + temp) * exp;
+        return new float[]{newAngle, newVel};
+    }
+
+    public static float[] smoothDampLinearStep(float current, float target, float velocity, float smoothTimeSec, float maxLag, float dtSec) {
+        float st = Math.max(0.001f, smoothTimeSec);
+        float dt = Math.max(1.0E-4f, Math.min(0.1f, dtSec));
+        float delta = target - current;
+        if (maxLag > 0.0f) {
+            if (delta > maxLag) {
+                current = target - maxLag;
+                delta = maxLag;
+                if (velocity < 0.0f) {
+                    velocity = 0.0f;
+                }
+            } else if (delta < -maxLag) {
+                current = target + maxLag;
+                delta = -maxLag;
+                if (velocity > 0.0f) {
+                    velocity = 0.0f;
+                }
+            }
+        }
+        float omega = 2.0f / st;
+        float x = omega * dt;
+        float exp = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+        float change = -delta;
+        float temp = (velocity + omega * change) * dt;
+        float newVel = (velocity - omega * temp) * exp;
+        float newVal = target + (change + temp) * exp;
+        return new float[]{newVal, newVel};
+    }
+
     private void render3D(WorldRenderContext context) {
         if (isIrisShadowPass()) {
             return;
@@ -290,39 +359,39 @@ public class LyricsRenderer {
             if (bubble.followPlayer) {
                 float yawDeg = camera.method_19330();
                 float pitchDeg = camera.method_19329();
-                class_243 targetPos = LyricsRenderer.computeFollowTargetPos(
+                if (!bubble.followAnglesInit) {
+                    bubble.followAnglesInit = true;
+                    bubble.followSmoothedYawDeg = yawDeg;
+                    bubble.followSmoothedPitchDeg = pitchDeg;
+                    bubble.followYawVel = 0.0f;
+                    bubble.followPitchVel = 0.0f;
+                    bubble.followCurrentVertOffset = bubble.followVerticalOffset;
+                } else {
+                    float[] yawStep = LyricsRenderer.smoothDampAngleStep(bubble.followSmoothedYawDeg, yawDeg, bubble.followYawVel, 0.075f, 55.0f, dt3D);
+                    bubble.followSmoothedYawDeg = yawStep[0];
+                    bubble.followYawVel = yawStep[1];
+                    float[] pitchStep = LyricsRenderer.smoothDampLinearStep(bubble.followSmoothedPitchDeg, pitchDeg, bubble.followPitchVel, 0.075f, 35.0f, dt3D);
+                    bubble.followSmoothedPitchDeg = Math.max(-89.0f, Math.min(89.0f, pitchStep[0]));
+                    bubble.followPitchVel = pitchStep[1];
+                    float vertLerp = 1.0f - (float)Math.exp(-10.0 * (double)dt3D);
+                    bubble.followCurrentVertOffset += (bubble.followVerticalOffset - bubble.followCurrentVertOffset) * vertLerp;
+                }
+                bubble.worldPos = LyricsRenderer.computeFollowTargetPos(
                     cameraPos,
-                    yawDeg,
-                    pitchDeg,
+                    bubble.followSmoothedYawDeg,
+                    bubble.followSmoothedPitchDeg,
                     HudConfig.INSTANCE.subtitlesDistance,
                     bubble.followYawOffsetDeg,
                     bubble.followPitchOffsetDeg,
                     bubble.followDistOffset,
-                    bubble.followVerticalOffset
+                    bubble.followCurrentVertOffset
                 );
-                Quaternionf targetRot = LyricsRenderer.computeFollowTargetRot(
-                    yawDeg,
-                    pitchDeg,
+                bubble.worldRot = LyricsRenderer.computeFollowTargetRot(
+                    bubble.followSmoothedYawDeg,
+                    bubble.followSmoothedPitchDeg,
                     bubble.followYawOffsetDeg,
                     bubble.followPitchOffsetDeg
                 );
-                if (bubble.worldPos == null || bubble.worldPos.method_1025(targetPos) > 64.0) {
-                    bubble.worldPos = targetPos;
-                    bubble.worldRot = new Quaternionf(targetRot);
-                } else {
-                    float posLerp = 1.0f - (float)Math.exp(-10.5 * (double)dt3D);
-                    float rotLerp = 1.0f - (float)Math.exp(-12.0 * (double)dt3D);
-                    bubble.worldPos = new class_243(
-                        bubble.worldPos.field_1352 + (targetPos.field_1352 - bubble.worldPos.field_1352) * (double)posLerp,
-                        bubble.worldPos.field_1351 + (targetPos.field_1351 - bubble.worldPos.field_1351) * (double)posLerp,
-                        bubble.worldPos.field_1350 + (targetPos.field_1350 - bubble.worldPos.field_1350) * (double)posLerp
-                    );
-                    if (bubble.worldRot == null) {
-                        bubble.worldRot = new Quaternionf(targetRot);
-                    } else {
-                        bubble.worldRot.slerp((Quaternionfc)targetRot, rotLerp);
-                    }
-                }
             }
             if (bubble.worldPos == null) continue;
             float overallAlpha = bubble.getOverallAlpha(currentPosMs, now);
@@ -331,7 +400,7 @@ public class LyricsRenderer {
             float baseScale = (bubble.isSurfaceAttached ? 0.03f : 0.035f) * HudConfig.INSTANCE.subtitlesScale * trackScale;
             float animScale = bubble.getScale(now);
             matrices.method_22903();
-            matrices.method_46416((float)(bubble.worldPos.field_1352 - cameraPos.field_1352), (float)(bubble.worldPos.field_1351 - cameraPos.field_1351) + (bubble.isSurfaceAttached ? 0.0f : bubble.getExitOffsetY(currentPosMs) * 0.02f), (float)(bubble.worldPos.field_1350 - cameraPos.field_1350));
+            matrices.method_46416((float)(bubble.worldPos.field_1352 - cameraPos.field_1352), (float)(bubble.worldPos.field_1351 - cameraPos.field_1351) + ((bubble.isSurfaceAttached || bubble.followPlayer) ? 0.0f : bubble.getExitOffsetY(currentPosMs) * 0.02f), (float)(bubble.worldPos.field_1350 - cameraPos.field_1350));
             if (bubble.worldRot != null) {
                 matrices.method_22907((Quaternionfc)bubble.worldRot);
             }
@@ -481,6 +550,28 @@ public class LyricsRenderer {
         Matrix4f textMatrix = new Matrix4f(matrices.method_23760().method_23761());
         boolean shakeMode = "KARAOKE_SHAKE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:shake>") || line.rawText.contains("<anim:karaoke_shake>")));
         boolean lineSweepMode = "KARAOKE_LINE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:line>") || line.rawText.contains("<anim:karaoke_line>")));
+        boolean blurMode = "BLUR_FOCUS".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:blur>") || line.rawText.contains("<anim:blur_focus>")));
+        boolean drewQuad3D = false;
+        if (HudConfig.INSTANCE.subtitlesBgEnabled && bgAlpha > 4 && maxWidth > 0) {
+            float bgFade = 1.0f;
+            if (bubble.isExplosionAnim()) {
+                long trig = line.getExplosionTriggerMs();
+                if (effectivePosMs > trig) {
+                    bgFade = Math.max(0.0f, 1.0f - (float)(effectivePosMs - trig) / 140.0f);
+                }
+            } else if ("MISIDE_FALL".equalsIgnoreCase(animMode) || line.hasMisideAnim()) {
+                if (effectivePosMs > line.endMs) {
+                    bgFade = Math.max(0.0f, 1.0f - (float)(effectivePosMs - line.endMs) / 220.0f);
+                }
+            }
+            int finalBgAlpha = Math.max(0, Math.min(255, Math.round((float)bgAlpha * bgFade)));
+            if (finalBgAlpha > 4) {
+                int bgRgb = HudConfig.INSTANCE.subtitlesBgColor & 0xFFFFFF;
+                float bgOffY = bubble.isSurfaceAttached ? 0.0f : line.getLineAnimationOffsetY(effectivePosMs, animMode, maxBgFall);
+                drawQuad3D(textMatrix, consumers, panelX, panelY + bgOffY, -0.02f, panelW, panelH, bgRgb >> 16 & 0xFF, bgRgb >> 8 & 0xFF, bgRgb & 0xFF, finalBgAlpha);
+                drewQuad3D = true;
+            }
+        }
         float glitchEnv = shakeMode ? LyricLine.getGlitchEnvelope(now) : 0.0f;
         int glitchColor = HudConfig.INSTANCE.subtitlesGlitchColor & 0xFFFFFF;
         for (int lineIdx = 0; lineIdx < subLines.size(); ++lineIdx) {
@@ -492,6 +583,7 @@ public class LyricsRenderer {
                 if (sweepFrac > 0.01f) {
                     int barAlpha = Math.max(8, Math.min(255, (int)(overallAlpha * 0.72f * 255.0f)));
                     drawQuad3D(textMatrix, consumers, (float)slStartX, y + (float)fontHeight + 1.0f, 0.01f, (float)sl.width() * sweepFrac, 1.2f, activeColor >> 16 & 0xFF, activeColor >> 8 & 0xFF, activeColor & 0xFF, barAlpha);
+                    drewQuad3D = true;
                 }
             }
             List<LyricLine.WordSeg> segs = shakeMode ? line.getWordSegments(sl, textRenderer, trackFont) : List.of();
@@ -522,9 +614,10 @@ public class LyricsRenderer {
                 if (shakeMode && HudConfig.INSTANCE.subtitlesUnderlineEnabled && activeSeg && seg.xEnd() > seg.xStart()) {
                     int underAlpha = (int)(line.getCharAlpha(start, effectivePosMs) * overallAlpha * 255.0f);
                     if (underAlpha > 8) {
-                        int underRgb = HudConfig.INSTANCE.subtitlesUnderlineColor & 0xFFFFFF;
+                        int underRgb = (HudConfig.INSTANCE.subtitlesUnderlineColor == 0x00E5FF ? activeColor : HudConfig.INSTANCE.subtitlesUnderlineColor) & 0xFFFFFF;
                         float thickness = Math.max(1.0f, (float)Math.ceil(HudConfig.INSTANCE.subtitlesUnderlineThickness));
                         drawQuad3D(segMatrix, consumers, (float)(slStartX + seg.xStart()), y + (float)fontHeight + 1.0f, 0.01f, (float)(seg.xEnd() - seg.xStart()), thickness, underRgb >> 16 & 0xFF, underRgb >> 8 & 0xFF, underRgb & 0xFF, Math.min(255, underAlpha));
+                        drewQuad3D = true;
                     }
                 }
                 for (int i = start; i < end; ++i) {
@@ -589,6 +682,10 @@ public class LyricsRenderer {
                         int shadowAlpha = (int)(finalAlpha * 160.0f);
                         int shadowColor = shadowAlpha << 24 | 0x05060A;
                         float blurVal = line.getCharBlur(i, effectivePosMs, now, animMode);
+                        if (blurMode && bubble.fadeOutStartSystemTimeMs > 0L) {
+                            float fadeBlur = Math.min(1.0f, (float)(now - bubble.fadeOutStartSystemTimeMs) / (float)Math.max(120L, bubble.fadeOutDurationMs));
+                            blurVal = Math.max(blurVal, fadeBlur * fadeBlur);
+                        }
 
                         boolean hasTransform = Math.abs(tiltX) > 0.01f || Math.abs(randomYaw) > 0.01f || Math.abs(scatterZ) > 0.01f;
                         if (hasTransform) {
@@ -652,7 +749,7 @@ public class LyricsRenderer {
                 }
             }
         }
-        if ((shakeMode || lineSweepMode) && consumers instanceof class_4597.class_4598 immediate) {
+        if (drewQuad3D && consumers instanceof class_4597.class_4598 immediate) {
             immediate.method_22994(class_12249.method_76001());
         }
         matrices.method_22909();
@@ -850,7 +947,27 @@ public class LyricsRenderer {
         int activeColor = state.isActive() ? HudConfig.INSTANCE.getTrackActiveColor(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesActiveColor) : HudConfig.INSTANCE.subtitlesActiveColor;
         boolean shakeMode = "KARAOKE_SHAKE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:shake>") || line.rawText.contains("<anim:karaoke_shake>")));
         boolean lineSweepMode = "KARAOKE_LINE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:line>") || line.rawText.contains("<anim:karaoke_line>")));
+        boolean blurMode = "BLUR_FOCUS".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:blur>") || line.rawText.contains("<anim:blur_focus>")));
         boolean explosionMode = bubble.isExplosionAnim();
+        if (HudConfig.INSTANCE.subtitlesBgEnabled && maxWidth > 0) {
+            float bgFade = 1.0f;
+            if (explosionMode) {
+                long trig = line.getExplosionTriggerMs();
+                if (effectivePosMs > trig) {
+                    bgFade = Math.max(0.0f, 1.0f - (float)(effectivePosMs - trig) / 140.0f);
+                }
+            } else if ("MISIDE_FALL".equalsIgnoreCase(animMode) || line.hasMisideAnim()) {
+                if (effectivePosMs > line.endMs) {
+                    bgFade = Math.max(0.0f, 1.0f - (float)(effectivePosMs - line.endMs) / 220.0f);
+                }
+            }
+            int bgA = Math.max(0, Math.min(255, Math.round(HudConfig.INSTANCE.subtitlesBgAlpha * overallAlpha * bgFade * 215.0f)));
+            if (bgA > 4) {
+                int bgOffY = Math.round(line.getLineAnimationOffsetY(effectivePosMs, animMode, maxBgFall));
+                int radius = Math.max(0, Math.min(12, HudConfig.INSTANCE.subtitlesBgRadius));
+                MusicHudRenderer.renderRoundedRect(context, -padX, -padY + bgOffY, maxWidth + padX * 2, glyphHeight + padY * 2, radius, bgA << 24 | (HudConfig.INSTANCE.subtitlesBgColor & 0xFFFFFF));
+            }
+        }
         float glitchEnv = shakeMode ? LyricLine.getGlitchEnvelope(now) : 0.0f;
         int glitchColor = HudConfig.INSTANCE.subtitlesGlitchColor & 0xFFFFFF;
         for (int lineIdx = 0; lineIdx < subLines.size(); ++lineIdx) {
@@ -892,7 +1009,7 @@ public class LyricsRenderer {
                 if (shakeMode && HudConfig.INSTANCE.subtitlesUnderlineEnabled && activeSeg && seg.xEnd() > seg.xStart()) {
                     int underAlpha = (int)(line.getCharAlpha(start, effectivePosMs) * overallAlpha * 255.0f);
                     if (underAlpha > 8) {
-                        int underRgb = HudConfig.INSTANCE.subtitlesUnderlineColor & 0xFFFFFF;
+                        int underRgb = (HudConfig.INSTANCE.subtitlesUnderlineColor == 0x00E5FF ? activeColor : HudConfig.INSTANCE.subtitlesUnderlineColor) & 0xFFFFFF;
                         int thickness = Math.max(1, (int)Math.ceil(HudConfig.INSTANCE.subtitlesUnderlineThickness));
                         int ux0 = slStartX + seg.xStart();
                         int ux1 = slStartX + seg.xEnd();
@@ -1019,6 +1136,10 @@ public class LyricsRenderer {
                         int shadowAlpha = (int)(finalAlpha * 155.0f);
                         int shadowColor = shadowAlpha << 24 | 0x05060A;
                         float blurVal = line.getCharBlur(i, effectivePosMs, now, animMode);
+                        if (blurMode && bubble.fadeOutStartSystemTimeMs > 0L) {
+                            float fadeBlur = Math.min(1.0f, (float)(now - bubble.fadeOutStartSystemTimeMs) / (float)Math.max(120L, bubble.fadeOutDurationMs));
+                            blurVal = Math.max(blurVal, fadeBlur * fadeBlur);
+                        }
 
                         int rx = Math.round(renderCharX);
                         int ry = Math.round(renderCharY);
