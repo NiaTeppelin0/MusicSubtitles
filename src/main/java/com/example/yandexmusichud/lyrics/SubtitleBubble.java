@@ -17,6 +17,9 @@ public class SubtitleBubble {
     public boolean isLiveCaption = false;
     public boolean followPlayer = false;
     public float followVerticalOffset = 0.0f;
+    public float followYawOffsetDeg = 0.0f;
+    public float followPitchOffsetDeg = 0.0f;
+    public float followDistOffset = 0.0f;
     public long liveDurationMs = 3500L;
     public float[] charGroundTargetY = null;
     public CharPhysics[] charPhysics = null;

@@ -216,6 +216,38 @@ public class LyricsRenderer {
         });
     }
 
+    public static class_243 computeFollowTargetPos(class_243 cameraPos, float yawDeg, float pitchDeg, float baseDistance, float yawOffsetDeg, float pitchOffsetDeg, float distOffset, float verticalOffset) {
+        Quaternionf camRot = new Quaternionf()
+            .rotationY((float)Math.toRadians(180.0f - yawDeg))
+            .rotateX((float)Math.toRadians(-pitchDeg));
+        float hRad = (float)Math.toRadians(yawOffsetDeg);
+        float vRad = (float)Math.toRadians(pitchOffsetDeg);
+        Vector3f localDir = new Vector3f(
+            (float)(Math.sin(hRad) * Math.cos(vRad)),
+            (float)Math.sin(vRad),
+            (float)(-Math.cos(hRad) * Math.cos(vRad))
+        );
+        camRot.transform(localDir);
+        Vector3f camUp = new Vector3f(0.0f, 1.0f, 0.0f);
+        camRot.transform(camUp);
+        float dist = Math.max(1.8f, Math.min(12.0f, baseDistance + distOffset));
+        return cameraPos.method_1031(
+            (double)localDir.x * (double)dist + (double)camUp.x * (double)verticalOffset,
+            (double)localDir.y * (double)dist + (double)camUp.y * (double)verticalOffset,
+            (double)localDir.z * (double)dist + (double)camUp.z * (double)verticalOffset
+        );
+    }
+
+    public static Quaternionf computeFollowTargetRot(float yawDeg, float pitchDeg, float yawOffsetDeg, float pitchOffsetDeg) {
+        float hRad = (float)Math.toRadians(yawOffsetDeg);
+        float vRad = (float)Math.toRadians(pitchOffsetDeg);
+        return new Quaternionf()
+            .rotationY((float)Math.toRadians(180.0f - yawDeg))
+            .rotateX((float)Math.toRadians(-pitchDeg))
+            .rotateY(-hRad * 0.55f)
+            .rotateX(vRad * 0.55f);
+    }
+
     private void render3D(WorldRenderContext context) {
         if (isIrisShadowPass()) {
             return;
@@ -256,19 +288,24 @@ public class LyricsRenderer {
         class_327 textRenderer = mc.field_1772;
         for (SubtitleBubble bubble : bubbles) {
             if (bubble.followPlayer) {
-                float followDist = Math.max(1.8f, Math.min(12.0f, HudConfig.INSTANCE.subtitlesDistance));
                 float yawDeg = camera.method_19330();
                 float pitchDeg = camera.method_19329();
-                class_243 lookDir = class_243.method_1030(pitchDeg, yawDeg).method_1029();
-                Quaternionf targetRot = new Quaternionf()
-                    .rotationY((float)Math.toRadians(180.0f - yawDeg))
-                    .rotateX((float)Math.toRadians(-pitchDeg));
-                Vector3f camUp = new Vector3f(0.0f, 1.0f, 0.0f);
-                targetRot.transform(camUp);
-                double vertOff = -0.22 + (double)bubble.followVerticalOffset;
-                class_243 targetPos = cameraPos
-                    .method_1019(lookDir.method_1021((double)followDist))
-                    .method_1031((double)camUp.x * vertOff, (double)camUp.y * vertOff, (double)camUp.z * vertOff);
+                class_243 targetPos = LyricsRenderer.computeFollowTargetPos(
+                    cameraPos,
+                    yawDeg,
+                    pitchDeg,
+                    HudConfig.INSTANCE.subtitlesDistance,
+                    bubble.followYawOffsetDeg,
+                    bubble.followPitchOffsetDeg,
+                    bubble.followDistOffset,
+                    bubble.followVerticalOffset
+                );
+                Quaternionf targetRot = LyricsRenderer.computeFollowTargetRot(
+                    yawDeg,
+                    pitchDeg,
+                    bubble.followYawOffsetDeg,
+                    bubble.followPitchOffsetDeg
+                );
                 if (bubble.worldPos == null || bubble.worldPos.method_1025(targetPos) > 64.0) {
                     bubble.worldPos = targetPos;
                     bubble.worldRot = new Quaternionf(targetRot);

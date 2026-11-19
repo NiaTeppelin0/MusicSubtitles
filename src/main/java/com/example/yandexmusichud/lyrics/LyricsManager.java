@@ -102,6 +102,7 @@ public class LyricsManager {
     private volatile long lastFetchedDurationMs = 0L;
     private long lastBlockRaycastTime = 0L;
     private long lastSprintActiveTime = 0L;
+    private float lastFollowZoneAngleRad = -100.0f;
     private final Set<String> disabledTracks = Collections.newSetFromMap(new ConcurrentHashMap());
     private final Set<String> promptedMismatchTracks = Collections.newSetFromMap(new ConcurrentHashMap());
     private final Set<String> mismatchedTracks = Collections.newSetFromMap(new ConcurrentHashMap());
@@ -1138,6 +1139,23 @@ public class LyricsManager {
         this.pushNewBubble(new SubtitleBubble(line, spawnPos, rotation, false, isFastPaced));
     }
 
+    public float[] nextFollowZoneOffsets() {
+        float twoPi = (float)(Math.PI * 2.0);
+        float theta;
+        if (this.lastFollowZoneAngleRad < -50.0f) {
+            theta = this.random.nextFloat() * twoPi;
+        } else {
+            float step = (float)(Math.PI * 0.45 + (double)this.random.nextFloat() * Math.PI * 1.1);
+            theta = (this.lastFollowZoneAngleRad + step) % twoPi;
+        }
+        this.lastFollowZoneAngleRad = theta;
+        float radial = this.random.nextFloat();
+        float yawOff = (float)Math.cos(theta) * (15.0f + radial * 15.0f);
+        float pitchOff = (float)Math.sin(theta) * (9.0f + radial * 10.0f);
+        float distOff = (this.random.nextFloat() - 0.5f) * 0.8f;
+        return new float[]{yawOff, pitchOff, distOff};
+    }
+
     private SubtitleBubble createFollowBubble(LyricLine line, boolean isFastPaced) {
         class_310 mc = class_310.method_1551();
         if (mc.field_1724 == null || mc.field_1773 == null) {
@@ -1150,18 +1168,23 @@ public class LyricsManager {
         class_243 cameraPos = camera.method_71156();
         float yawDeg = camera.method_19330();
         float pitchDeg = camera.method_19329();
-        class_243 lookDir = class_243.method_1030((float)pitchDeg, (float)yawDeg).method_1029();
-        Quaternionf rotation = new Quaternionf()
-            .rotationY((float)Math.toRadians(180.0f - yawDeg))
-            .rotateX((float)Math.toRadians(-pitchDeg));
-        Vector3f camUp = new Vector3f(0.0f, 1.0f, 0.0f);
-        rotation.transform(camUp);
-        float dist = Math.max(1.8f, Math.min(12.0f, HudConfig.INSTANCE.subtitlesDistance));
-        class_243 spawnPos = cameraPos
-            .method_1019(lookDir.method_1021((double)dist))
-            .method_1031((double)camUp.x * -0.22, (double)camUp.y * -0.22, (double)camUp.z * -0.22);
+        float[] zone = this.nextFollowZoneOffsets();
+        class_243 spawnPos = LyricsRenderer.computeFollowTargetPos(
+            cameraPos,
+            yawDeg,
+            pitchDeg,
+            HudConfig.INSTANCE.subtitlesDistance,
+            zone[0],
+            zone[1],
+            zone[2],
+            0.0f
+        );
+        Quaternionf rotation = LyricsRenderer.computeFollowTargetRot(yawDeg, pitchDeg, zone[0], zone[1]);
         SubtitleBubble bubble = new SubtitleBubble(line, spawnPos, rotation, false, isFastPaced);
         bubble.followPlayer = true;
+        bubble.followYawOffsetDeg = zone[0];
+        bubble.followPitchOffsetDeg = zone[1];
+        bubble.followDistOffset = zone[2];
         return bubble;
     }
 
