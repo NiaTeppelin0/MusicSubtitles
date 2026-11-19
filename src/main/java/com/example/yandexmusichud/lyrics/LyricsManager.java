@@ -68,6 +68,7 @@ import net.minecraft.class_3965;
 import net.minecraft.class_4184;
 import net.minecraft.class_5250;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -376,6 +377,50 @@ public class LyricsManager {
                 if (line.startMs > currentPosMs && line.startMs - currentPosMs <= 8000L) {
                     return line;
                 }
+            }
+        }
+        return null;
+    }
+
+    public LyricLine getNextLineForKaraoke(TrackState state, long currentPosMs, LyricLine activeLine) {
+        if (state == null || !state.isActive() || this.isCurrentTrackDisabled()) {
+            return null;
+        }
+        List<LyricLine> lines = this.getLyricsForTrack(state);
+        if (lines == null || lines.isEmpty()) {
+            return null;
+        }
+        if (activeLine != null) {
+            int idx = -1;
+            for (int i = 0; i < lines.size(); ++i) {
+                if (lines.get(i) == activeLine) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                for (int i = 0; i < lines.size(); ++i) {
+                    LyricLine cand = lines.get(i);
+                    if (cand != null && cand.startMs == activeLine.startMs && Objects.equals(cand.text, activeLine.text)) {
+                        idx = i;
+                        break;
+                    }
+                }
+            }
+            if (idx >= 0) {
+                for (int j = idx + 1; j < lines.size(); ++j) {
+                    LyricLine next = lines.get(j);
+                    if (next != null && next.text != null && !next.text.isBlank()) {
+                        return (next.startMs - currentPosMs <= 25000L) ? next : null;
+                    }
+                }
+                return null;
+            }
+        }
+        for (int i = 0; i < lines.size(); ++i) {
+            LyricLine line = lines.get(i);
+            if (line != null && line.text != null && !line.text.isBlank() && line.startMs > currentPosMs && line.startMs - currentPosMs <= 8000L) {
+                return line;
             }
         }
         return null;
@@ -776,9 +821,11 @@ public class LyricsManager {
         }
         if ("WORLD_BLOCK".equalsIgnoreCase(mode) || "WORLD_SURFACE".equalsIgnoreCase(mode)) {
             this.spawnBlockAttachedBubble(line, isSprinting);
+        } else if ("WORLD_FOLLOW".equalsIgnoreCase(mode)) {
+            this.spawn3DFollowBubble(line, isSprinting);
         } else if ("WORLD_3D".equalsIgnoreCase(mode)) {
             this.spawn3DWorldBubble(line, isSprinting);
-        } else if ("HUD_BOTTOM".equalsIgnoreCase(mode)) {
+        } else if ("HUD_BOTTOM".equalsIgnoreCase(mode) || "KARAOKE".equalsIgnoreCase(mode)) {
             this.spawn2DBottomBubble(line, screenWidth, screenHeight, isSprinting);
         } else {
             this.spawn2DRandomBubble(line, screenWidth, screenHeight, isSprinting);
@@ -792,13 +839,24 @@ public class LyricsManager {
         long now = System.currentTimeMillis();
         boolean isCurrentMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation);
         String mode = this.resolveEffectiveMode(this.lastKnownState);
+        boolean isKaraokeMode = "KARAOKE".equalsIgnoreCase(mode);
+        boolean isFollowMode = "WORLD_FOLLOW".equalsIgnoreCase(mode);
         boolean isRandomMode = "SCREEN_RANDOM".equalsIgnoreCase(mode) || "HUD_RANDOM".equalsIgnoreCase(mode);
         for (SubtitleBubble b : this.activeBubbles) {
-            boolean isBubbleMiside = isCurrentMiside || (b.line != null && b.line.rawText != null && b.line.rawText.contains("<anim:miside>"));
-            if (isBubbleMiside || b.worldPos != null || isRandomMode) {
-                b.startFadeOut(now);
-            } else {
+            if (b.isExplosionAnim()) {
+                b.startFadeOutExplosion(now);
+            } else if (isFollowMode && b.followPlayer) {
+                b.followVerticalOffset += 0.36f;
                 b.startFadeOutFast(now);
+            } else if (isKaraokeMode) {
+                b.startFadeOutKaraoke(now);
+            } else {
+                boolean isBubbleMiside = isCurrentMiside || (b.line != null && b.line.rawText != null && b.line.rawText.contains("<anim:miside>"));
+                if (isBubbleMiside || b.worldPos != null || isRandomMode) {
+                    b.startFadeOut(now);
+                } else {
+                    b.startFadeOutFast(now);
+                }
             }
         }
         this.activeBubbles.add(newBubble);
@@ -829,9 +887,11 @@ public class LyricsManager {
                 return;
             }
             this.spawn3DLiveBubble(line, isSprinting, dur, false);
+        } else if ("WORLD_FOLLOW".equalsIgnoreCase(mode)) {
+            this.spawn3DFollowLiveBubble(line, isSprinting, dur);
         } else if ("WORLD_3D".equalsIgnoreCase(mode)) {
             this.spawn3DLiveBubble(line, isSprinting, dur, false);
-        } else if ("HUD_BOTTOM".equalsIgnoreCase(mode)) {
+        } else if ("HUD_BOTTOM".equalsIgnoreCase(mode) || "KARAOKE".equalsIgnoreCase(mode)) {
             this.spawn2DBottomLiveBubble(line, screenWidth, screenHeight, isSprinting, dur);
         } else {
             this.spawn2DRandomLiveBubble(line, screenWidth, screenHeight, isSprinting, dur, false);
@@ -1076,6 +1136,49 @@ public class LyricsManager {
         float lookAngle = (float)Math.atan2(dx, dz);
         Quaternionf rotation = new Quaternionf().rotationY(lookAngle);
         this.pushNewBubble(new SubtitleBubble(line, spawnPos, rotation, false, isFastPaced));
+    }
+
+    private SubtitleBubble createFollowBubble(LyricLine line, boolean isFastPaced) {
+        class_310 mc = class_310.method_1551();
+        if (mc.field_1724 == null || mc.field_1773 == null) {
+            return null;
+        }
+        class_4184 camera = mc.field_1773.method_19418();
+        if (camera == null) {
+            return null;
+        }
+        class_243 cameraPos = camera.method_71156();
+        float yawDeg = camera.method_19330();
+        float pitchDeg = camera.method_19329();
+        class_243 lookDir = class_243.method_1030((float)pitchDeg, (float)yawDeg).method_1029();
+        Quaternionf rotation = new Quaternionf()
+            .rotationY((float)Math.toRadians(180.0f - yawDeg))
+            .rotateX((float)Math.toRadians(-pitchDeg));
+        Vector3f camUp = new Vector3f(0.0f, 1.0f, 0.0f);
+        rotation.transform(camUp);
+        float dist = Math.max(1.8f, Math.min(12.0f, HudConfig.INSTANCE.subtitlesDistance));
+        class_243 spawnPos = cameraPos
+            .method_1019(lookDir.method_1021((double)dist))
+            .method_1031((double)camUp.x * -0.22, (double)camUp.y * -0.22, (double)camUp.z * -0.22);
+        SubtitleBubble bubble = new SubtitleBubble(line, spawnPos, rotation, false, isFastPaced);
+        bubble.followPlayer = true;
+        return bubble;
+    }
+
+    private void spawn3DFollowBubble(LyricLine line, boolean isFastPaced) {
+        SubtitleBubble bubble = this.createFollowBubble(line, isFastPaced);
+        if (bubble != null) {
+            this.pushNewBubble(bubble);
+        }
+    }
+
+    private void spawn3DFollowLiveBubble(LyricLine line, boolean isFastPaced, long dur) {
+        SubtitleBubble bubble = this.createFollowBubble(line, isFastPaced);
+        if (bubble != null) {
+            bubble.isLiveCaption = true;
+            bubble.liveDurationMs = dur;
+            this.pushNewBubble(bubble);
+        }
     }
 
     private void spawn2DRandomBubble(LyricLine line, int screenWidth, int screenHeight, boolean isFastPaced) {
@@ -1485,7 +1588,7 @@ public class LyricsManager {
         if ("OFF".equalsIgnoreCase(mode)) {
             return;
         }
-        boolean singleSlotMode = "HUD_BOTTOM".equalsIgnoreCase(mode) || "WORLD_BLOCK".equalsIgnoreCase(mode) || "WORLD_SURFACE".equalsIgnoreCase(mode);
+        boolean singleSlotMode = "HUD_BOTTOM".equalsIgnoreCase(mode) || "KARAOKE".equalsIgnoreCase(mode) || "WORLD_BLOCK".equalsIgnoreCase(mode) || "WORLD_SURFACE".equalsIgnoreCase(mode) || "WORLD_FOLLOW".equalsIgnoreCase(mode);
         long holdDurMs = singleSlotMode
             ? Math.max(950L, cue.paceMs() + 550L)
             : Math.max(1250L, cue.paceMs() + 850L);
@@ -1499,7 +1602,7 @@ public class LyricsManager {
             this.postLineToChat(line, this.lastKnownState);
             return;
         }
-        if ("HUD_BOTTOM".equalsIgnoreCase(mode)) {
+        if ("HUD_BOTTOM".equalsIgnoreCase(mode) || "KARAOKE".equalsIgnoreCase(mode)) {
             this.activeBubbles.removeIf(b -> b.isLiveCaption && b.worldPos == null);
             this.spawn2DBottomLiveBubble(line, screenWidth, screenHeight, true, dur);
         } else if ("WORLD_BLOCK".equalsIgnoreCase(mode) || "WORLD_SURFACE".equalsIgnoreCase(mode)) {
@@ -1512,6 +1615,8 @@ public class LyricsManager {
                 return;
             }
             this.spawn3DLiveBubble(line, true, dur, true);
+        } else if ("WORLD_FOLLOW".equalsIgnoreCase(mode)) {
+            this.spawn3DFollowLiveBubble(line, true, dur);
         } else if ("WORLD_3D".equalsIgnoreCase(mode)) {
             this.spawn3DLiveBubble(line, true, dur, true);
         } else {

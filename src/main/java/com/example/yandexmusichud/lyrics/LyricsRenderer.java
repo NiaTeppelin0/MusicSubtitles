@@ -8,6 +8,7 @@ import com.example.yandexmusichud.lyrics.SubtitleBubble;
 import com.example.yandexmusichud.network.NowPlayingClient;
 import com.example.yandexmusichud.network.TrackState;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
@@ -89,7 +90,10 @@ public class LyricsRenderer {
     private final LyricsManager lyricsManager;
     private final NowPlayingClient client;
     private long last3DRenderNanoTime = 0L;
+    private long last3DFollowTimeNs = 0L;
     private long last2DFrameTimeNs = 0L;
+    private LyricLine lastKaraokeNextLine = null;
+    private long karaokeNextLineChangedMs = 0L;
     private static Boolean irisAvailable = null;
     private static java.lang.reflect.Method irisIsShadowPassMethod = null;
     private static Object irisApiInstance = null;
@@ -230,13 +234,15 @@ public class LyricsRenderer {
         }
         TrackState state = this.client.getState();
         String effectiveMode = this.lyricsManager.resolveEffectiveMode(state);
-        if (!HudConfig.INSTANCE.subtitlesEnabled || "CHAT".equalsIgnoreCase(effectiveMode) || !"WORLD_3D".equalsIgnoreCase(effectiveMode) && !"WORLD_BLOCK".equalsIgnoreCase(effectiveMode) && !"WORLD_SURFACE".equalsIgnoreCase(effectiveMode)) {
+        if (!HudConfig.INSTANCE.subtitlesEnabled || "CHAT".equalsIgnoreCase(effectiveMode) || (!"WORLD_3D".equalsIgnoreCase(effectiveMode) && !"WORLD_FOLLOW".equalsIgnoreCase(effectiveMode) && !"WORLD_BLOCK".equalsIgnoreCase(effectiveMode) && !"WORLD_SURFACE".equalsIgnoreCase(effectiveMode))) {
             return;
         }
         List<SubtitleBubble> bubbles = this.lyricsManager.getActiveBubbles();
         if (bubbles.isEmpty()) {
             return;
         }
+        float dt3D = this.last3DFollowTimeNs == 0L ? (1.0f / 60.0f) : Math.max(0.001f, Math.min(0.08f, (float)(currentNano - this.last3DFollowTimeNs) / 1.0E9f));
+        this.last3DFollowTimeNs = currentNano;
         int trackOffset = state.isActive() ? HudConfig.INSTANCE.getTrackSyncOffset(state.artist(), state.title()) : 0;
         long currentPosMs = state.isActive() ? Math.max(0L, state.getInterpolatedPositionMs() + (long)HudConfig.INSTANCE.subtitlesOffsetMs + (long)trackOffset + this.lyricsManager.getLiveAcousticOffsetMs() + LyricsManager.PERCEPTUAL_LEAD_MS) : 0L;
         long now = System.currentTimeMillis();
@@ -249,6 +255,38 @@ public class LyricsRenderer {
         class_243 cameraPos = camera.method_71156();
         class_327 textRenderer = mc.field_1772;
         for (SubtitleBubble bubble : bubbles) {
+            if (bubble.followPlayer) {
+                float followDist = Math.max(1.8f, Math.min(12.0f, HudConfig.INSTANCE.subtitlesDistance));
+                float yawDeg = camera.method_19330();
+                float pitchDeg = camera.method_19329();
+                class_243 lookDir = class_243.method_1030(pitchDeg, yawDeg).method_1029();
+                Quaternionf targetRot = new Quaternionf()
+                    .rotationY((float)Math.toRadians(180.0f - yawDeg))
+                    .rotateX((float)Math.toRadians(-pitchDeg));
+                Vector3f camUp = new Vector3f(0.0f, 1.0f, 0.0f);
+                targetRot.transform(camUp);
+                double vertOff = -0.22 + (double)bubble.followVerticalOffset;
+                class_243 targetPos = cameraPos
+                    .method_1019(lookDir.method_1021((double)followDist))
+                    .method_1031((double)camUp.x * vertOff, (double)camUp.y * vertOff, (double)camUp.z * vertOff);
+                if (bubble.worldPos == null || bubble.worldPos.method_1025(targetPos) > 64.0) {
+                    bubble.worldPos = targetPos;
+                    bubble.worldRot = new Quaternionf(targetRot);
+                } else {
+                    float posLerp = 1.0f - (float)Math.exp(-10.5 * (double)dt3D);
+                    float rotLerp = 1.0f - (float)Math.exp(-12.0 * (double)dt3D);
+                    bubble.worldPos = new class_243(
+                        bubble.worldPos.field_1352 + (targetPos.field_1352 - bubble.worldPos.field_1352) * (double)posLerp,
+                        bubble.worldPos.field_1351 + (targetPos.field_1351 - bubble.worldPos.field_1351) * (double)posLerp,
+                        bubble.worldPos.field_1350 + (targetPos.field_1350 - bubble.worldPos.field_1350) * (double)posLerp
+                    );
+                    if (bubble.worldRot == null) {
+                        bubble.worldRot = new Quaternionf(targetRot);
+                    } else {
+                        bubble.worldRot.slerp((Quaternionfc)targetRot, rotLerp);
+                    }
+                }
+            }
             if (bubble.worldPos == null) continue;
             float overallAlpha = bubble.getOverallAlpha(currentPosMs, now);
             if (overallAlpha <= 0.005f) continue;
@@ -312,6 +350,9 @@ public class LyricsRenderer {
         String animMode = HudConfig.INSTANCE.subtitlesAnimation;
         long now = System.currentTimeMillis();
         long effectivePosMs = bubble.isLiveCaption ? (now - bubble.spawnSystemTimeMs) : currentPosMs;
+        if (bubble.isExplosionAnim() && bubble.fadeOutStartSystemTimeMs > 0L) {
+            effectivePosMs = Math.max(effectivePosMs, line.getExplosionTriggerMs() + (now - bubble.fadeOutStartSystemTimeMs));
+        }
         float trackScale = state.isActive() ? HudConfig.INSTANCE.getTrackScale(state.artist(), state.title(), 1.0f) : 1.0f;
         float baseScale = (bubble.isSurfaceAttached ? 0.03f : 0.035f) * HudConfig.INSTANCE.subtitlesScale * trackScale;
         class_310 mc = class_310.method_1551();
@@ -401,150 +442,181 @@ public class LyricsRenderer {
         matrices.method_22903();
         matrices.method_46416(0.0f, 0.0f, 0.06f);
         Matrix4f textMatrix = new Matrix4f(matrices.method_23760().method_23761());
+        boolean shakeMode = "KARAOKE_SHAKE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:shake>") || line.rawText.contains("<anim:karaoke_shake>")));
+        boolean lineSweepMode = "KARAOKE_LINE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:line>") || line.rawText.contains("<anim:karaoke_line>")));
+        float glitchEnv = shakeMode ? LyricLine.getGlitchEnvelope(now) : 0.0f;
+        int glitchColor = HudConfig.INSTANCE.subtitlesGlitchColor & 0xFFFFFF;
         for (int lineIdx = 0; lineIdx < subLines.size(); ++lineIdx) {
             LyricLine.SubLine sl = subLines.get(lineIdx);
             float y = startY + (float)lineIdx * (float)lineHeight;
-            int charX = -sl.width() / 2;
-            int start = Math.max(0, sl.charStart());
-            int end = Math.min(text.length(), sl.charEnd());
-            for (int i = start; i < end; ++i) {
-                char c = text.charAt(i);
-                String charFont = line.getCharFont(i);
-                if (charFont == null || charFont.isEmpty()) {
-                    charFont = trackFont;
+            int slStartX = -sl.width() / 2;
+            if (lineSweepMode && sl.width() > 0) {
+                float sweepFrac = line.getSubLineSweepFraction(sl, effectivePosMs);
+                if (sweepFrac > 0.01f) {
+                    int barAlpha = Math.max(8, Math.min(255, (int)(overallAlpha * 0.72f * 255.0f)));
+                    drawQuad3D(textMatrix, consumers, (float)slStartX, y + (float)fontHeight + 1.0f, 0.01f, (float)sl.width() * sweepFrac, 1.2f, activeColor >> 16 & 0xFF, activeColor >> 8 & 0xFF, activeColor & 0xFF, barAlpha);
                 }
-                boolean isCustom = CustomFontManager.isCustomFont(charFont);
-                boolean isDefaultFont = !isCustom && (charFont == null || charFont.isEmpty() || "default".equalsIgnoreCase(charFont) || "minecraft:default".equalsIgnoreCase(charFont) || "minecraft".equalsIgnoreCase(charFont));
-                boolean isRuneFont = !isCustom && (charFont != null && (charFont.contains("alt") || charFont.contains("illager")));
-                String renderStr = isRuneFont ? transliterateForRune(c) : singleCharString(c);
-                if (renderStr.isEmpty()) {
-                    renderStr = " ";
-                }
-                CustomFontManager.CustomGlyph customGlyph = isCustom ? CustomFontManager.getGlyph(charFont, c) : null;
-                net.minecraft.class_5250 charComp = null;
-                int charW;
-                if (isCustom) {
-                    charW = customGlyph != null ? Math.max(1, Math.round(customGlyph.advance)) : 6;
-                } else if (isDefaultFont) {
-                    charW = textRenderer.method_1727(renderStr);
-                } else {
-                    String fontName = charFont.trim();
-                    charComp = getCachedStyledChar(fontName, renderStr);
-                    charW = textRenderer.method_27525(charComp);
-                }
-                float charAlpha = line.getCharAlpha(i, effectivePosMs);
-                float finalAlpha = charAlpha * overallAlpha;
-                if (finalAlpha > 0.005f) {
-                    float charAnimY;
-                    float tiltX;
-                    float scatterX;
-                    float scatterZ;
-                    float randomYaw;
-
-                    if (bubble.isSurfaceAttached) {
-                        charAnimY = 0.0f;
-                        tiltX = 0.0f;
-                        scatterX = 0.0f;
-                        scatterZ = 0.0f;
-                        randomYaw = 0.0f;
-                    } else {
-                        float charTargetGround = bubble.charGroundTargetY != null && i < bubble.charGroundTargetY.length ? bubble.charGroundTargetY[i] : avgTargetGroundY;
-                        float maxCharFall = Math.max(0.0f, (charTargetGround - 1.2f) - (float)fontHeight - y);
-                        charAnimY = line.getCharAnimationOffsetY(i, effectivePosMs, now, animMode, maxCharFall);
-                        tiltX = line.getCharAnimationTiltX(i, effectivePosMs, now, animMode, maxCharFall);
-                        int charPosInLine = i - start;
-                        int lineLength = Math.max(1, end - start);
-                        scatterX = line.getCharScatterX(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
-                        scatterZ = line.getCharScatterZ(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
-                        randomYaw = line.getCharRandomYaw(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
-                    }
-
-                    int color = line.getCharColor(i, effectivePosMs, now, animMode, textRgb, finalAlpha, activeColor);
-                    float drawY = y + charAnimY;
-                    float drawX = (float)charX + scatterX;
-                    int shadowAlpha = (int)(finalAlpha * 160.0f);
-                    int shadowColor = shadowAlpha << 24 | 0x05060A;
-
-                    boolean hasTransform = Math.abs(tiltX) > 0.01f || Math.abs(randomYaw) > 0.01f || Math.abs(scatterZ) > 0.01f;
-                    if (hasTransform) {
-                        matrices.method_22903();
-                        matrices.method_46416(0.0f, 0.0f, scatterZ);
-                        float pivotX = drawX + (float)charW / 2.0f;
-                        float pivotY = drawY + (float)fontHeight;
-                        matrices.method_46416(pivotX, pivotY, 0.0f);
-                        if (randomYaw != 0.0f) {
-                            matrices.method_22907((Quaternionfc)new Quaternionf().rotationY((float)Math.toRadians(randomYaw)));
-                        }
-                        if (tiltX != 0.0f) {
-                            matrices.method_22907((Quaternionfc)new Quaternionf().rotationX((float)Math.toRadians(tiltX)));
-                        }
-                        matrices.method_46416(-pivotX, -pivotY, 0.0f);
-                        if (hasShadow && shadowAlpha > 0) {
-                            matrices.method_22903();
-                            matrices.method_46416(0.0f, 0.0f, -0.015f);
-                            if (isCustom) {
-                                CustomFontManager.drawGlyph3D(matrices.method_23760().method_23761(), consumers, customGlyph, drawX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, light);
-                            } else if (isDefaultFont) {
-                                textRenderer.method_27521(renderStr, drawX + 0.8f, drawY + 0.8f, shadowColor, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                            } else {
-                                textRenderer.method_27522(charComp, drawX + 0.8f, drawY + 0.8f, shadowColor, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                            }
-                            matrices.method_22909();
-                        }
-                        if (isCustom) {
-                            CustomFontManager.drawGlyph3D(matrices.method_23760().method_23761(), consumers, customGlyph, drawX, drawY, 0.0f, color, seeThrough, light);
-                        } else if (isDefaultFont) {
-                            textRenderer.method_27521(renderStr, drawX, drawY, color, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                        } else {
-                            textRenderer.method_27522(charComp, drawX, drawY, color, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                        }
-                        matrices.method_46416(pivotX, pivotY, 0.0f);
-                        matrices.method_22907((Quaternionfc)new Quaternionf().rotationY((float)Math.PI));
-                        matrices.method_46416(-pivotX, -pivotY, 0.0f);
-                        if (hasShadow && shadowAlpha > 0) {
-                            matrices.method_22903();
-                            matrices.method_46416(0.0f, 0.0f, -0.015f);
-                            if (isCustom) {
-                                CustomFontManager.drawGlyph3D(matrices.method_23760().method_23761(), consumers, customGlyph, drawX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, light);
-                            } else if (isDefaultFont) {
-                                textRenderer.method_27521(renderStr, drawX + 0.8f, drawY + 0.8f, shadowColor, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                            } else {
-                                textRenderer.method_27522(charComp, drawX + 0.8f, drawY + 0.8f, shadowColor, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                            }
-                            matrices.method_22909();
-                        }
-                        if (isCustom) {
-                            CustomFontManager.drawGlyph3D(matrices.method_23760().method_23761(), consumers, customGlyph, drawX, drawY, 0.0f, color, seeThrough, light);
-                        } else if (isDefaultFont) {
-                            textRenderer.method_27521(renderStr, drawX, drawY, color, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                        } else {
-                            textRenderer.method_27522(charComp, drawX, drawY, color, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                        }
-                        matrices.method_22909();
-                    } else {
-                        if (hasShadow && shadowAlpha > 0) {
-                            matrices.method_22903();
-                            matrices.method_46416(0.0f, 0.0f, -0.015f);
-                            if (isCustom) {
-                                CustomFontManager.drawGlyph3D(matrices.method_23760().method_23761(), consumers, customGlyph, (float)charX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, light);
-                            } else if (isDefaultFont) {
-                                textRenderer.method_27521(renderStr, (float)charX + 0.8f, drawY + 0.8f, shadowColor, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                            } else {
-                                textRenderer.method_27522(charComp, (float)charX + 0.8f, drawY + 0.8f, shadowColor, false, matrices.method_23760().method_23761(), consumers, layerType, 0, light);
-                            }
-                            matrices.method_22909();
-                        }
-                        if (isCustom) {
-                            CustomFontManager.drawGlyph3D(textMatrix, consumers, customGlyph, (float)charX, drawY, 0.0f, color, seeThrough, light);
-                        } else if (isDefaultFont) {
-                            textRenderer.method_27521(renderStr, (float)charX, drawY, color, false, textMatrix, consumers, layerType, 0, light);
-                        } else {
-                            textRenderer.method_27522(charComp, (float)charX, drawY, color, false, textMatrix, consumers, layerType, 0, light);
-                        }
-                    }
-                }
-                charX += charW;
             }
+            List<LyricLine.WordSeg> segs = shakeMode ? line.getWordSegments(sl, textRenderer, trackFont) : List.of();
+            if (segs.isEmpty()) {
+                segs = List.of(new LyricLine.WordSeg(-1, sl.charStart(), sl.charEnd(), 0, sl.width()));
+            }
+            for (LyricLine.WordSeg seg : segs) {
+                int charX = slStartX + seg.xStart();
+                int start = Math.max(0, seg.charStart());
+                int end = Math.min(text.length(), seg.charEnd());
+                boolean activeSeg = shakeMode && line.isSegmentActive(start, end, effectivePosMs);
+                float speedMul = activeSeg ? Math.max(1.0f, HudConfig.INSTANCE.subtitlesActiveShakeMultiplier) : 1.0f;
+                float shakeX = shakeMode ? line.getWordShakeX(seg.wordIndex(), now, speedMul) : 0.0f;
+                float shakeY = shakeMode ? line.getWordShakeY(seg.wordIndex(), now, speedMul) : 0.0f;
+                float rotation = shakeMode ? line.getWordRotation(seg.wordIndex(), now, speedMul) : 0.0f;
+                float segCenterX = (float)(slStartX + seg.xStart()) + (float)(seg.xEnd() - seg.xStart()) * 0.5f;
+                float segCenterY = y + 4.5f;
+                boolean segTransformed = shakeMode && (Math.abs(shakeX) > 0.001f || Math.abs(shakeY) > 0.001f || Math.abs(rotation) > 0.001f);
+                if (segTransformed) {
+                    matrices.method_22903();
+                    matrices.method_46416(segCenterX + shakeX, segCenterY + shakeY, 0.0f);
+                    if (Math.abs(rotation) > 0.001f) {
+                        matrices.method_22907((Quaternionfc)new Quaternionf().rotationZ((float)Math.toRadians(rotation)));
+                    }
+                    matrices.method_46416(-segCenterX, -segCenterY, 0.0f);
+                }
+                Matrix4f segMatrix = new Matrix4f(matrices.method_23760().method_23761());
+                if (shakeMode && HudConfig.INSTANCE.subtitlesUnderlineEnabled && activeSeg && seg.xEnd() > seg.xStart()) {
+                    int underAlpha = (int)(line.getCharAlpha(start, effectivePosMs) * overallAlpha * 255.0f);
+                    if (underAlpha > 8) {
+                        int underRgb = HudConfig.INSTANCE.subtitlesUnderlineColor & 0xFFFFFF;
+                        float thickness = Math.max(1.0f, (float)Math.ceil(HudConfig.INSTANCE.subtitlesUnderlineThickness));
+                        drawQuad3D(segMatrix, consumers, (float)(slStartX + seg.xStart()), y + (float)fontHeight + 1.0f, 0.01f, (float)(seg.xEnd() - seg.xStart()), thickness, underRgb >> 16 & 0xFF, underRgb >> 8 & 0xFF, underRgb & 0xFF, Math.min(255, underAlpha));
+                    }
+                }
+                for (int i = start; i < end; ++i) {
+                    char c = text.charAt(i);
+                    String charFont = line.getCharFont(i);
+                    if (charFont == null || charFont.isEmpty()) {
+                        charFont = trackFont;
+                    }
+                    boolean isCustom = CustomFontManager.isCustomFont(charFont);
+                    boolean isDefaultFont = !isCustom && (charFont == null || charFont.isEmpty() || "default".equalsIgnoreCase(charFont) || "minecraft:default".equalsIgnoreCase(charFont) || "minecraft".equalsIgnoreCase(charFont));
+                    boolean isRuneFont = !isCustom && (charFont != null && (charFont.contains("alt") || charFont.contains("illager")));
+                    String renderStr = isRuneFont ? transliterateForRune(c) : singleCharString(c);
+                    if (renderStr.isEmpty()) {
+                        renderStr = " ";
+                    }
+                    CustomFontManager.CustomGlyph customGlyph = isCustom ? CustomFontManager.getGlyph(charFont, c) : null;
+                    net.minecraft.class_5250 charComp = null;
+                    int charW;
+                    if (isCustom) {
+                        charW = customGlyph != null ? Math.max(1, Math.round(customGlyph.advance)) : 6;
+                    } else if (isDefaultFont) {
+                        charW = textRenderer.method_1727(renderStr);
+                    } else {
+                        String fontName = charFont.trim();
+                        charComp = getCachedStyledChar(fontName, renderStr);
+                        charW = textRenderer.method_27525(charComp);
+                    }
+                    float charAlpha = line.getCharAlpha(i, effectivePosMs);
+                    float finalAlpha = charAlpha * overallAlpha;
+                    if (finalAlpha > 0.005f) {
+                        float charAnimY;
+                        float tiltX;
+                        float scatterX;
+                        float scatterZ;
+                        float randomYaw;
+
+                        if (bubble.isSurfaceAttached) {
+                            charAnimY = 0.0f;
+                            tiltX = 0.0f;
+                            scatterX = 0.0f;
+                            scatterZ = 0.0f;
+                            randomYaw = 0.0f;
+                        } else {
+                            float charTargetGround = bubble.charGroundTargetY != null && i < bubble.charGroundTargetY.length ? bubble.charGroundTargetY[i] : avgTargetGroundY;
+                            float maxCharFall = Math.max(0.0f, (charTargetGround - 1.2f) - (float)fontHeight - y);
+                            charAnimY = line.getCharAnimationOffsetY(i, effectivePosMs, now, animMode, maxCharFall);
+                            tiltX = line.getCharAnimationTiltX(i, effectivePosMs, now, animMode, maxCharFall);
+                            int charPosInLine = i - start;
+                            int lineLength = Math.max(1, end - start);
+                            scatterX = line.getCharScatterX(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
+                            scatterZ = line.getCharScatterZ(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
+                            randomYaw = line.getCharRandomYaw(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
+                        }
+
+                        int color = line.getCharColor(i, effectivePosMs, now, animMode, textRgb, finalAlpha, activeColor);
+                        float drawY = y + charAnimY;
+                        float drawX = (float)charX + scatterX;
+                        if (glitchEnv > 0.0f) {
+                            drawX += LyricLine.getGlitchJitter(i, now);
+                            color = LyricLine.blendTo(color, glitchColor, glitchEnv * 0.55f);
+                        }
+                        int shadowAlpha = (int)(finalAlpha * 160.0f);
+                        int shadowColor = shadowAlpha << 24 | 0x05060A;
+                        float blurVal = line.getCharBlur(i, effectivePosMs, now, animMode);
+
+                        boolean hasTransform = Math.abs(tiltX) > 0.01f || Math.abs(randomYaw) > 0.01f || Math.abs(scatterZ) > 0.01f;
+                        if (hasTransform) {
+                            matrices.method_22903();
+                            matrices.method_46416(0.0f, 0.0f, scatterZ);
+                            float pivotX = drawX + (float)charW / 2.0f;
+                            float pivotY = drawY + (float)fontHeight;
+                            matrices.method_46416(pivotX, pivotY, 0.0f);
+                            if (randomYaw != 0.0f) {
+                                matrices.method_22907((Quaternionfc)new Quaternionf().rotationY((float)Math.toRadians(randomYaw)));
+                            }
+                            if (tiltX != 0.0f) {
+                                matrices.method_22907((Quaternionfc)new Quaternionf().rotationX((float)Math.toRadians(tiltX)));
+                            }
+                            matrices.method_46416(-pivotX, -pivotY, 0.0f);
+                            if (hasShadow && shadowAlpha > 0) {
+                                matrices.method_22903();
+                                matrices.method_46416(0.0f, 0.0f, -0.015f);
+                                drawSingleGlyph3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, layerType, light);
+                                matrices.method_22909();
+                            }
+                            drawGlyphBlurred3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX, drawY, 0.0f, color, seeThrough, layerType, light, blurVal);
+                            matrices.method_46416(pivotX, pivotY, 0.0f);
+                            matrices.method_22907((Quaternionfc)new Quaternionf().rotationY((float)Math.PI));
+                            matrices.method_46416(-pivotX, -pivotY, 0.0f);
+                            if (hasShadow && shadowAlpha > 0) {
+                                matrices.method_22903();
+                                matrices.method_46416(0.0f, 0.0f, -0.015f);
+                                drawSingleGlyph3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, layerType, light);
+                                matrices.method_22909();
+                            }
+                            drawGlyphBlurred3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX, drawY, 0.0f, color, seeThrough, layerType, light, blurVal);
+                            matrices.method_22909();
+                        } else {
+                            if (hasShadow && shadowAlpha > 0) {
+                                matrices.method_22903();
+                                matrices.method_46416(0.0f, 0.0f, -0.015f);
+                                drawSingleGlyph3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, layerType, light);
+                                matrices.method_22909();
+                            }
+                            drawGlyphBlurred3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX, drawY, 0.0f, color, seeThrough, layerType, light, blurVal);
+                            if (activeSeg && HudConfig.INSTANCE.subtitlesChromaEnabled) {
+                                float chroma = LyricLine.getChromaOffset(i, now);
+                                if (chroma > 0.1f) {
+                                    int chromaAlpha = Math.max(8, Math.min(255, (int)(finalAlpha * 255.0f * 0.9f)));
+                                    drawSingleGlyph3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + chroma, drawY, -0.005f, chromaAlpha << 24 | 0xFF0000, seeThrough, layerType, light);
+                                    drawSingleGlyph3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX - chroma, drawY, -0.005f, chromaAlpha << 24 | 0x00A9FF, seeThrough, layerType, light);
+                                }
+                            }
+                            if (glitchEnv > 0.05f) {
+                                int ghostAlpha = Math.max(8, Math.min(255, (int)(finalAlpha * 255.0f * 0.45f)));
+                                float ghostX = drawX - LyricLine.getGlitchJitter(i, now) * 0.8f + 1.0f;
+                                drawSingleGlyph3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, ghostX, drawY, -0.005f, ghostAlpha << 24 | glitchColor, seeThrough, layerType, light);
+                            }
+                        }
+                    }
+                    charX += charW;
+                }
+                if (segTransformed) {
+                    matrices.method_22909();
+                }
+            }
+        }
+        if ((shakeMode || lineSweepMode) && consumers instanceof class_4597.class_4598 immediate) {
+            immediate.method_22994(class_12249.method_76001());
         }
         matrices.method_22909();
     }
@@ -585,7 +657,7 @@ public class LyricsRenderer {
         int screenWidth = mc.method_22683().method_4486();
         int screenHeight = mc.method_22683().method_4502();
         String effectiveMode = this.lyricsManager.resolveEffectiveMode(state);
-        boolean is2DMode = !"CHAT".equalsIgnoreCase(effectiveMode) && !"WORLD_3D".equalsIgnoreCase(effectiveMode) && !"WORLD_BLOCK".equalsIgnoreCase(effectiveMode) && !"WORLD_SURFACE".equalsIgnoreCase(effectiveMode);
+        boolean is2DMode = !"CHAT".equalsIgnoreCase(effectiveMode) && !"WORLD_3D".equalsIgnoreCase(effectiveMode) && !"WORLD_FOLLOW".equalsIgnoreCase(effectiveMode) && !"WORLD_BLOCK".equalsIgnoreCase(effectiveMode) && !"WORLD_SURFACE".equalsIgnoreCase(effectiveMode);
         if (!HudConfig.INSTANCE.subtitlesEnabled || (!is2DMode && !hasLive2DBubbles)) {
             return;
         }
@@ -634,10 +706,14 @@ public class LyricsRenderer {
         }
         class_327 textRenderer = mc.field_1772;
         float[] obstacleBounds = getScreenObstacleBounds(mc.field_1755, screenWidth, screenHeight);
+        SubtitleBubble primaryBubble = null;
         for (SubtitleBubble bubble : activeBubbles) {
             if (bubble.worldPos != null) continue;
             float overallAlpha = bubble.getOverallAlpha(currentPosMs, now);
             if (overallAlpha <= 0.005f) continue;
+            if (primaryBubble == null || (primaryBubble.fadeOutStartSystemTimeMs >= 0L && bubble.fadeOutStartSystemTimeMs < 0L)) {
+                primaryBubble = bubble;
+            }
             float trackScale = state.isActive() ? HudConfig.INSTANCE.getTrackScale(state.artist(), state.title(), 1.0f) : 1.0f;
             float scale = Math.max(0.2f, bubble.getScale(now) * HudConfig.INSTANCE.subtitlesScale * trackScale);
             float offX = bubble.getOffsetX(now);
@@ -647,6 +723,16 @@ public class LyricsRenderer {
             context.method_51448().scale(scale, scale);
             this.render2DBubble(context, textRenderer, bubble, currentPosMs, overallAlpha, screenWidth, screenHeight, now, scale, offX, offY, obstacleBounds, mouseX, mouseY, dt60);
             context.method_51448().popMatrix();
+        }
+        if ("KARAOKE".equalsIgnoreCase(effectiveMode) && textRenderer != null) {
+            LyricLine nextLine = this.lyricsManager.getNextLineForKaraoke(state, currentPosMs, primaryBubble != null ? primaryBubble.line : null);
+            if (nextLine != null && nextLine.text != null && !nextLine.text.isBlank()) {
+                if (nextLine != this.lastKaraokeNextLine) {
+                    this.lastKaraokeNextLine = nextLine;
+                    this.karaokeNextLineChangedMs = now;
+                }
+                this.render2DKaraokeNextLine(context, textRenderer, state, nextLine, currentPosMs, now, screenWidth, screenHeight, primaryBubble);
+            }
         }
     }
 
@@ -670,6 +756,9 @@ public class LyricsRenderer {
         int padY = 4;
         String animMode = HudConfig.INSTANCE.subtitlesAnimation;
         long effectivePosMs = bubble.isLiveCaption ? (now - bubble.spawnSystemTimeMs) : currentPosMs;
+        if (bubble.isExplosionAnim() && bubble.fadeOutStartSystemTimeMs > 0L) {
+            effectivePosMs = Math.max(effectivePosMs, line.getExplosionTriggerMs() + (now - bubble.fadeOutStartSystemTimeMs));
+        }
         int screenH = screenHeight;
         float defaultFloorScreenY = (float)screenH - 4.0f;
         float defaultTargetGroundY = Math.max(10.0f, (defaultFloorScreenY - bubble.screenY) / scale);
@@ -722,15 +811,283 @@ public class LyricsRenderer {
         int textRgb = (state.isActive() ? HudConfig.INSTANCE.getTrackColor(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesColor) : HudConfig.INSTANCE.subtitlesColor) & 0xFFFFFF;
         boolean hasShadow = HudConfig.INSTANCE.subtitlesTextShadow;
         int activeColor = state.isActive() ? HudConfig.INSTANCE.getTrackActiveColor(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesActiveColor) : HudConfig.INSTANCE.subtitlesActiveColor;
+        boolean shakeMode = "KARAOKE_SHAKE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:shake>") || line.rawText.contains("<anim:karaoke_shake>")));
+        boolean lineSweepMode = "KARAOKE_LINE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:line>") || line.rawText.contains("<anim:karaoke_line>")));
+        boolean explosionMode = bubble.isExplosionAnim();
+        float glitchEnv = shakeMode ? LyricLine.getGlitchEnvelope(now) : 0.0f;
+        int glitchColor = HudConfig.INSTANCE.subtitlesGlitchColor & 0xFFFFFF;
         for (int lineIdx = 0; lineIdx < subLines.size(); ++lineIdx) {
             LyricLine.SubLine sl = subLines.get(lineIdx);
             int yOffset = lineIdx * lineHeight;
+            int slStartX = (maxWidth - sl.width()) / 2;
+            if (lineSweepMode && sl.width() > 0) {
+                float sweepFrac = line.getSubLineSweepFraction(sl, effectivePosMs);
+                if (sweepFrac > 0.01f) {
+                    int barW = Math.max(1, Math.round((float)sl.width() * sweepFrac));
+                    int barA = Math.max(10, Math.min(255, (int)(overallAlpha * 0.72f * 255.0f)));
+                    context.method_25294(slStartX, yOffset + fontHeight + 1, slStartX + barW, yOffset + fontHeight + 2, barA << 24 | activeColor & 0xFFFFFF);
+                }
+            }
+            List<LyricLine.WordSeg> segs = shakeMode ? line.getWordSegments(sl, textRenderer, trackFont) : List.of();
+            if (segs.isEmpty()) {
+                segs = List.of(new LyricLine.WordSeg(-1, sl.charStart(), sl.charEnd(), 0, sl.width()));
+            }
+            for (LyricLine.WordSeg seg : segs) {
+                int charX = slStartX + seg.xStart();
+                int start = Math.max(0, seg.charStart());
+                int end = Math.min(text.length(), seg.charEnd());
+                boolean activeSeg = shakeMode && line.isSegmentActive(start, end, effectivePosMs);
+                float speedMul = activeSeg ? Math.max(1.0f, HudConfig.INSTANCE.subtitlesActiveShakeMultiplier) : 1.0f;
+                float shakeX = shakeMode ? line.getWordShakeX(seg.wordIndex(), now, speedMul) : 0.0f;
+                float shakeY = shakeMode ? line.getWordShakeY(seg.wordIndex(), now, speedMul) : 0.0f;
+                float rotation = shakeMode ? line.getWordRotation(seg.wordIndex(), now, speedMul) : 0.0f;
+                float segCenterX = (float)(slStartX + seg.xStart()) + (float)(seg.xEnd() - seg.xStart()) * 0.5f;
+                float segCenterY = (float)yOffset + 4.5f;
+                boolean segTransformed = shakeMode && (Math.abs(shakeX) > 0.005f || Math.abs(shakeY) > 0.005f || Math.abs(rotation) > 0.01f);
+                if (segTransformed) {
+                    context.method_51448().pushMatrix();
+                    context.method_51448().translate(segCenterX + shakeX, segCenterY + shakeY);
+                    if (Math.abs(rotation) > 0.01f) {
+                        context.method_51448().rotate((float)Math.toRadians(rotation));
+                    }
+                    context.method_51448().translate(-segCenterX, -segCenterY);
+                }
+                if (shakeMode && HudConfig.INSTANCE.subtitlesUnderlineEnabled && activeSeg && seg.xEnd() > seg.xStart()) {
+                    int underAlpha = (int)(line.getCharAlpha(start, effectivePosMs) * overallAlpha * 255.0f);
+                    if (underAlpha > 8) {
+                        int underRgb = HudConfig.INSTANCE.subtitlesUnderlineColor & 0xFFFFFF;
+                        int thickness = Math.max(1, (int)Math.ceil(HudConfig.INSTANCE.subtitlesUnderlineThickness));
+                        int ux0 = slStartX + seg.xStart();
+                        int ux1 = slStartX + seg.xEnd();
+                        int uy0 = yOffset + fontHeight + 1;
+                        context.method_25294(ux0, uy0, ux1, uy0 + thickness, Math.min(255, underAlpha) << 24 | underRgb);
+                    }
+                }
+                for (int i = start; i < end; ++i) {
+                    char c = text.charAt(i);
+                    String charFont = line.getCharFont(i);
+                    if (charFont == null || charFont.isEmpty()) {
+                        charFont = trackFont;
+                    }
+                    boolean isCustom = CustomFontManager.isCustomFont(charFont);
+                    boolean isDefaultFont = !isCustom && (charFont == null || charFont.isEmpty() || "default".equalsIgnoreCase(charFont) || "minecraft:default".equalsIgnoreCase(charFont) || "minecraft".equalsIgnoreCase(charFont));
+                    boolean isRuneFont = !isCustom && (charFont != null && (charFont.contains("alt") || charFont.contains("illager")));
+                    String renderStr = isRuneFont ? transliterateForRune(c) : singleCharString(c);
+                    if (renderStr.isEmpty()) {
+                        renderStr = " ";
+                    }
+                    CustomFontManager.CustomGlyph customGlyph = isCustom ? CustomFontManager.getGlyph(charFont, c) : null;
+                    net.minecraft.class_5250 charComp = null;
+                    int charW;
+                    if (isCustom) {
+                        charW = customGlyph != null ? Math.max(1, Math.round(customGlyph.advance)) : 6;
+                    } else if (isDefaultFont) {
+                        charW = textRenderer.method_1727(renderStr);
+                    } else {
+                        String fontName = charFont.trim();
+                        charComp = getCachedStyledChar(fontName, renderStr);
+                        charW = textRenderer.method_27525(charComp);
+                    }
+                    float charAlpha = line.getCharAlpha(i, effectivePosMs);
+                    float finalAlpha = charAlpha * overallAlpha;
+                    if (finalAlpha > 0.005f) {
+                        int charPosInLine = i - start;
+                        int lineLength = Math.max(1, end - start);
+                        float line2DGroundOffset = (float)(subLines.size() - 1 - lineIdx) * 11.0f;
+                        float charTargetGround = (bubble.charGroundTargetY != null && i < bubble.charGroundTargetY.length ? bubble.charGroundTargetY[i] : targetGroundY) - line2DGroundOffset;
+                        float maxCharFall = Math.max(0.0f, charTargetGround - (float)fontHeight - (float)yOffset);
+                        float charAnimY = line.getCharAnimationOffsetY(i, effectivePosMs, now, animMode, maxCharFall);
+                        float scatterX = line.getCharScatterX(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
+                        int color = line.getCharColor(i, effectivePosMs, now, animMode, textRgb, finalAlpha, activeColor);
+                        int baseY = (int)((float)yOffset + charAnimY);
+                        int drawCharX = charX + (int)scatterX;
+
+                        SubtitleBubble.CharPhysics cp = bubble.charPhysics[i];
+                        float baseCharCenterX = (bubble.screenX + offX) + ((float)drawCharX + (float)charW / 2.0f) * scale;
+                        float baseCharCenterY = (bubble.screenY + offY + bubble.getExitOffsetY(currentPosMs)) + ((float)baseY + (float)fontHeight / 2.0f) * scale;
+                        float curCharScreenX = baseCharCenterX + cp.extraX * scale;
+                        float curCharScreenY = baseCharCenterY + cp.extraY * scale;
+
+                        boolean isDraggingThis = (this.draggedBubble == bubble && this.draggedCharIndex == i);
+                        if (isDraggingThis) {
+                            cp.isDragging = true;
+                            cp.touched = true;
+                            float targetScreenX = (float)mouseX - this.dragGrabOffsetX;
+                            float targetScreenY = (float)mouseY - this.dragGrabOffsetY;
+                            cp.extraX = (targetScreenX - baseCharCenterX) / scale;
+                            cp.extraY = (targetScreenY - baseCharCenterY) / scale;
+                            cp.velX = Math.max(-14.0f, Math.min(14.0f, this.mouseVelX));
+                            cp.velY = Math.max(-14.0f, Math.min(14.0f, this.mouseVelY));
+                            cp.rot = 0.0f;
+                            cp.rotVel = 0.0f;
+                            bubble.lastInteractionTimeMs = now;
+                            if (obstacleBounds != null) {
+                                if (targetScreenY < obstacleBounds[1] + 16.0f && targetScreenX >= obstacleBounds[0] - 2.0f && targetScreenX <= obstacleBounds[2] + 2.0f) {
+                                    cp.fellOff = false;
+                                } else {
+                                    cp.fellOff = true;
+                                }
+                            }
+                        } else if (cp.touched || cp.velX != 0.0f || cp.velY != 0.0f || cp.extraX != 0.0f || cp.extraY != 0.0f) {
+                            cp.extraX += (cp.velX / scale) * dt60;
+                            cp.extraY += (cp.velY / scale) * dt60;
+                            cp.velY += 0.42f * dt60;
+                            cp.velX *= (float)Math.pow(0.88, dt60);
+                            cp.rot = 0.0f;
+                            cp.rotVel = 0.0f;
+
+                            curCharScreenX = baseCharCenterX + cp.extraX * scale;
+                            float targetScreenFloor = (float)screenH - 4.0f;
+                            if (obstacleBounds != null && bubble.screenY < obstacleBounds[1] + 24.0f) {
+                                if (!cp.fellOff && curCharScreenX >= obstacleBounds[0] - 2.0f && curCharScreenX <= obstacleBounds[2] + 2.0f) {
+                                    targetScreenFloor = obstacleBounds[1] - 2.0f;
+                                } else {
+                                    cp.fellOff = true;
+                                }
+                            }
+
+                            float localFloorY = (targetScreenFloor - (bubble.screenY + offY)) / scale - line2DGroundOffset;
+                            float maxAllowedLocalY = localFloorY - (float)fontHeight;
+                            float currentLocalY = (float)yOffset + charAnimY + cp.extraY;
+                            if (currentLocalY >= maxAllowedLocalY) {
+                                float pen = currentLocalY - maxAllowedLocalY;
+                                cp.extraY -= pen;
+                                if (cp.velY > 0.0f) {
+                                    if (cp.velY > 1.4f) {
+                                        cp.velY = -cp.velY * 0.25f;
+                                    } else {
+                                        cp.velY = 0.0f;
+                                    }
+                                }
+                                cp.velX *= (float)Math.pow(0.82, dt60);
+                                if (Math.abs(cp.velX) < 0.03f) cp.velX = 0.0f;
+                                if (Math.abs(cp.velY) < 0.03f) cp.velY = 0.0f;
+                            }
+
+                            if (curCharScreenX < 4.0f) {
+                                cp.extraX += (4.0f - curCharScreenX) / scale;
+                                cp.velX = Math.abs(cp.velX) * 0.5f;
+                            } else if (curCharScreenX > (float)screenWidth - 4.0f) {
+                                cp.extraX -= (curCharScreenX - ((float)screenWidth - 4.0f)) / scale;
+                                cp.velX = -Math.abs(cp.velX) * 0.5f;
+                            }
+                        }
+
+                        float renderCharX = (float)drawCharX + cp.extraX;
+                        float renderCharY = (float)baseY + cp.extraY;
+                        if (glitchEnv > 0.0f) {
+                            renderCharX += LyricLine.getGlitchJitter(i, now);
+                            color = LyricLine.blendTo(color, glitchColor, glitchEnv * 0.55f);
+                        }
+                        int shadowAlpha = (int)(finalAlpha * 155.0f);
+                        int shadowColor = shadowAlpha << 24 | 0x05060A;
+                        float blurVal = line.getCharBlur(i, effectivePosMs, now, animMode);
+
+                        int rx = Math.round(renderCharX);
+                        int ry = Math.round(renderCharY);
+                        float spinDeg = explosionMode ? line.getCharRandomYaw(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall) * 0.55f : 0.0f;
+                        boolean charSpin = explosionMode && Math.abs(spinDeg) > 0.5f;
+                        if (charSpin) {
+                            float cx = renderCharX + (float)charW * 0.5f;
+                            float cy = renderCharY + (float)fontHeight * 0.5f;
+                            context.method_51448().pushMatrix();
+                            context.method_51448().translate(cx, cy);
+                            context.method_51448().rotate((float)Math.toRadians(spinDeg));
+                            context.method_51448().translate(-cx, -cy);
+                        }
+                        if (hasShadow && shadowAlpha > 0) {
+                            drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, rx + 1, ry + 1, shadowColor);
+                        }
+                        drawGlyphBlurred2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, rx, ry, color, blurVal);
+                        if (activeSeg && HudConfig.INSTANCE.subtitlesChromaEnabled) {
+                            float chroma = LyricLine.getChromaOffset(i, now);
+                            if (chroma > 0.1f) {
+                                int chromaAlpha = Math.max(8, Math.min(255, (int)(finalAlpha * 255.0f * 0.9f)));
+                                drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, Math.round(renderCharX + chroma), ry, chromaAlpha << 24 | 0xFF0000);
+                                drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, Math.round(renderCharX - chroma), ry, chromaAlpha << 24 | 0x00A9FF);
+                            }
+                        }
+                        if (glitchEnv > 0.05f) {
+                            int ghostAlpha = Math.max(8, Math.min(255, (int)(finalAlpha * 255.0f * 0.45f)));
+                            int ghostRx = Math.round(renderCharX - LyricLine.getGlitchJitter(i, now) * 0.8f) + 1;
+                            drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, ghostRx, ry, ghostAlpha << 24 | glitchColor);
+                        }
+                        if (charSpin) {
+                            context.method_51448().popMatrix();
+                        }
+                    }
+                    charX += charW;
+                }
+                if (segTransformed) {
+                    context.method_51448().popMatrix();
+                }
+            }
+        }
+    }
+
+    private void render2DKaraokeNextLine(class_332 context, class_327 textRenderer, TrackState state, LyricLine nextLine, long currentPosMs, long now, int screenWidth, int screenHeight, SubtitleBubble primaryBubble) {
+        String trackFont = state.isActive() ? HudConfig.INSTANCE.getTrackFont(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesFont) : HudConfig.INSTANCE.subtitlesFont;
+        float trackScale = state.isActive() ? HudConfig.INSTANCE.getTrackScale(state.artist(), state.title(), 1.0f) : 1.0f;
+        float baseScale = Math.max(0.25f, HudConfig.INSTANCE.subtitlesScale * trackScale);
+        float nextScale = Math.max(0.2f, baseScale * 0.80f);
+        int maxAllowedWidth = LyricLine.getMaxAllowedWidth2D(screenWidth);
+        List<LyricLine.SubLine> nextSubLines = nextLine.getSubLines(textRenderer, maxAllowedWidth, trackFont);
+        if (nextSubLines.isEmpty()) {
+            return;
+        }
+        int lineHeight = 12;
+        int maxWidth = 0;
+        for (LyricLine.SubLine sl : nextSubLines) {
+            if (sl.width() > maxWidth) {
+                maxWidth = sl.width();
+            }
+        }
+        float entryT = Math.max(0.0f, Math.min(1.0f, (float)(now - this.karaokeNextLineChangedMs) / 260.0f));
+        float ease = 1.0f - (1.0f - entryT) * (1.0f - entryT) * (1.0f - entryT);
+        long msUntilStart = nextLine.startMs - currentPosMs;
+        float anticipation = msUntilStart <= 0L ? 1.0f : (msUntilStart >= 1200L ? 0.0f : 1.0f - (float)msUntilStart / 1200.0f);
+        float finalAlpha = ease * (0.50f + 0.28f * anticipation);
+        if (finalAlpha <= 0.01f) {
+            return;
+        }
+        float glideY = (1.0f - ease) * 6.0f - anticipation * 2.0f;
+        float drawY;
+        if (primaryBubble != null && primaryBubble.line != null) {
+            List<LyricLine.SubLine> pSub = primaryBubble.line.getSubLines(textRenderer, maxAllowedWidth, trackFont);
+            int pLinesCount = Math.max(1, pSub.size());
+            float pScale = Math.max(0.2f, primaryBubble.getScale(now) * baseScale);
+            float pHeight = (float)((pLinesCount - 1) * lineHeight + 9) * pScale;
+            drawY = primaryBubble.screenY + primaryBubble.getOffsetY(now) + primaryBubble.getExitOffsetY(currentPosMs) + pHeight + 7.0f * baseScale + glideY;
+        } else {
+            drawY = (float)((double)screenHeight * HudConfig.INSTANCE.sub2DPositionY) + 4.0f + glideY;
+        }
+        float centerX = (float)((double)screenWidth * HudConfig.INSTANCE.sub2DPositionX);
+        int textRgb = (state.isActive() ? HudConfig.INSTANCE.getTrackColor(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesColor) : HudConfig.INSTANCE.subtitlesColor) & 0xFFFFFF;
+        int nextRgb = LyricLine.blendTo(0xFF000000 | textRgb, 0x94A3B8, 0.30f * (1.0f - anticipation)) & 0xFFFFFF;
+        int alphaInt = Math.max(8, Math.min(255, (int)(finalAlpha * 255.0f)));
+        int nextColor = alphaInt << 24 | nextRgb;
+        int shadowAlpha = Math.max(4, (int)(finalAlpha * 140.0f));
+        int shadowColor = shadowAlpha << 24 | 0x05060A;
+        boolean hasShadow = HudConfig.INSTANCE.subtitlesTextShadow;
+
+        context.method_51448().pushMatrix();
+        context.method_51448().translate(centerX - (float)maxWidth * 0.5f * nextScale, drawY);
+        context.method_51448().scale(nextScale, nextScale);
+        if (HudConfig.INSTANCE.subtitlesBgEnabled) {
+            int bgA = Math.max(6, Math.min(255, (int)(HudConfig.INSTANCE.subtitlesBgAlpha * finalAlpha * 170.0f)));
+            int bgH = (nextSubLines.size() - 1) * lineHeight + 9;
+            MusicHudRenderer.renderRoundedRect(context, -6, -3, maxWidth + 12, bgH + 6, Math.max(0, Math.min(12, HudConfig.INSTANCE.subtitlesBgRadius)), bgA << 24 | (HudConfig.INSTANCE.subtitlesBgColor & 0xFFFFFF));
+        }
+        String text = nextLine.text;
+        for (int lineIdx = 0; lineIdx < nextSubLines.size(); ++lineIdx) {
+            LyricLine.SubLine sl = nextSubLines.get(lineIdx);
+            int yOff = lineIdx * lineHeight;
             int charX = (maxWidth - sl.width()) / 2;
             int start = Math.max(0, sl.charStart());
             int end = Math.min(text.length(), sl.charEnd());
             for (int i = start; i < end; ++i) {
                 char c = text.charAt(i);
-                String charFont = line.getCharFont(i);
+                String charFont = nextLine.getCharFont(i);
                 if (charFont == null || charFont.isEmpty()) {
                     charFont = trackFont;
                 }
@@ -749,123 +1106,84 @@ public class LyricsRenderer {
                 } else if (isDefaultFont) {
                     charW = textRenderer.method_1727(renderStr);
                 } else {
-                    String fontName = charFont.trim();
-                    charComp = getCachedStyledChar(fontName, renderStr);
+                    charComp = getCachedStyledChar(charFont.trim(), renderStr);
                     charW = textRenderer.method_27525(charComp);
                 }
-                float charAlpha = line.getCharAlpha(i, effectivePosMs);
-                float finalAlpha = charAlpha * overallAlpha;
-                if (finalAlpha > 0.005f) {
-                    int charPosInLine = i - start;
-                    int lineLength = Math.max(1, end - start);
-                    float line2DGroundOffset = (float)(subLines.size() - 1 - lineIdx) * 11.0f;
-                    float charTargetGround = (bubble.charGroundTargetY != null && i < bubble.charGroundTargetY.length ? bubble.charGroundTargetY[i] : targetGroundY) - line2DGroundOffset;
-                    float maxCharFall = Math.max(0.0f, charTargetGround - (float)fontHeight - (float)yOffset);
-                    float charAnimY = line.getCharAnimationOffsetY(i, effectivePosMs, now, animMode, maxCharFall);
-                    float tiltX = 0.0f;
-                    float scatterX = line.getCharScatterX(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
-                    int color = line.getCharColor(i, effectivePosMs, now, animMode, textRgb, finalAlpha, activeColor);
-                    int baseY = (int)((float)yOffset + charAnimY);
-                    int drawCharX = charX + (int)scatterX;
-
-                    SubtitleBubble.CharPhysics cp = bubble.charPhysics[i];
-                    float baseCharCenterX = (bubble.screenX + offX) + ((float)drawCharX + (float)charW / 2.0f) * scale;
-                    float baseCharCenterY = (bubble.screenY + offY + bubble.getExitOffsetY(currentPosMs)) + ((float)baseY + (float)fontHeight / 2.0f) * scale;
-                    float curCharScreenX = baseCharCenterX + cp.extraX * scale;
-                    float curCharScreenY = baseCharCenterY + cp.extraY * scale;
-
-                    boolean isDraggingThis = (this.draggedBubble == bubble && this.draggedCharIndex == i);
-                    if (isDraggingThis) {
-                        cp.isDragging = true;
-                        cp.touched = true;
-                        float targetScreenX = (float)mouseX - this.dragGrabOffsetX;
-                        float targetScreenY = (float)mouseY - this.dragGrabOffsetY;
-                        cp.extraX = (targetScreenX - baseCharCenterX) / scale;
-                        cp.extraY = (targetScreenY - baseCharCenterY) / scale;
-                        cp.velX = Math.max(-14.0f, Math.min(14.0f, this.mouseVelX));
-                        cp.velY = Math.max(-14.0f, Math.min(14.0f, this.mouseVelY));
-                        cp.rot = 0.0f;
-                        cp.rotVel = 0.0f;
-                        bubble.lastInteractionTimeMs = now;
-                        if (obstacleBounds != null) {
-                            if (targetScreenY < obstacleBounds[1] + 16.0f && targetScreenX >= obstacleBounds[0] - 2.0f && targetScreenX <= obstacleBounds[2] + 2.0f) {
-                                cp.fellOff = false;
-                            } else {
-                                cp.fellOff = true;
-                            }
-                        }
-                    } else if (cp.touched || cp.velX != 0.0f || cp.velY != 0.0f || cp.extraX != 0.0f || cp.extraY != 0.0f) {
-                        cp.extraX += (cp.velX / scale) * dt60;
-                        cp.extraY += (cp.velY / scale) * dt60;
-                        cp.velY += 0.42f * dt60;
-                        cp.velX *= (float)Math.pow(0.88, dt60);
-                        cp.rot = 0.0f;
-                        cp.rotVel = 0.0f;
-
-                        curCharScreenX = baseCharCenterX + cp.extraX * scale;
-                        float targetScreenFloor = (float)screenH - 4.0f;
-                        if (obstacleBounds != null && bubble.screenY < obstacleBounds[1] + 24.0f) {
-                            if (!cp.fellOff && curCharScreenX >= obstacleBounds[0] - 2.0f && curCharScreenX <= obstacleBounds[2] + 2.0f) {
-                                targetScreenFloor = obstacleBounds[1] - 2.0f;
-                            } else {
-                                cp.fellOff = true;
-                            }
-                        }
-
-                        float localFloorY = (targetScreenFloor - (bubble.screenY + offY)) / scale - line2DGroundOffset;
-                        float maxAllowedLocalY = localFloorY - (float)fontHeight;
-                        float currentLocalY = (float)yOffset + charAnimY + cp.extraY;
-                        if (currentLocalY >= maxAllowedLocalY) {
-                            float pen = currentLocalY - maxAllowedLocalY;
-                            cp.extraY -= pen;
-                            if (cp.velY > 0.0f) {
-                                if (cp.velY > 1.4f) {
-                                    cp.velY = -cp.velY * 0.25f;
-                                } else {
-                                    cp.velY = 0.0f;
-                                }
-                            }
-                            cp.velX *= (float)Math.pow(0.82, dt60);
-                            if (Math.abs(cp.velX) < 0.03f) cp.velX = 0.0f;
-                            if (Math.abs(cp.velY) < 0.03f) cp.velY = 0.0f;
-                        }
-
-                        if (curCharScreenX < 4.0f) {
-                            cp.extraX += (4.0f - curCharScreenX) / scale;
-                            cp.velX = Math.abs(cp.velX) * 0.5f;
-                        } else if (curCharScreenX > (float)screenWidth - 4.0f) {
-                            cp.extraX -= (curCharScreenX - ((float)screenWidth - 4.0f)) / scale;
-                            cp.velX = -Math.abs(cp.velX) * 0.5f;
-                        }
-                    }
-
-                    float renderCharX = (float)drawCharX + cp.extraX;
-                    float renderCharY = (float)baseY + cp.extraY;
-                    int shadowAlpha = (int)(finalAlpha * 155.0f);
-                    int shadowColor = shadowAlpha << 24 | 0x05060A;
-
-                    int rx = Math.round(renderCharX);
-                    int ry = Math.round(renderCharY);
-                    if (hasShadow && shadowAlpha > 0) {
-                        if (isCustom) {
-                            CustomFontManager.drawGlyph2D(context, customGlyph, rx + 1, ry + 1, shadowColor);
-                        } else if (isDefaultFont) {
-                            context.method_51433(textRenderer, renderStr, rx + 1, ry + 1, shadowColor, false);
-                        } else {
-                            context.method_51439(textRenderer, charComp, rx + 1, ry + 1, shadowColor, false);
-                        }
-                    }
-                    if (isCustom) {
-                        CustomFontManager.drawGlyph2D(context, customGlyph, rx, ry, color);
-                    } else if (isDefaultFont) {
-                        context.method_51433(textRenderer, renderStr, rx, ry, color, false);
-                    } else {
-                        context.method_51439(textRenderer, charComp, rx, ry, color, false);
-                    }
+                if (hasShadow) {
+                    drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, charX + 1, yOff + 1, shadowColor);
                 }
+                drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, charX, yOff, nextColor);
                 charX += charW;
             }
         }
+        context.method_51448().popMatrix();
+    }
+
+    private static void drawQuad3D(Matrix4f matrix, class_4597 consumers, float x, float y, float z, float w, float h, int r, int g, int b, int a) {
+        class_1921 layer = class_12249.method_76001();
+        class_4588 buffer = consumers.method_73477(layer);
+        buffer.method_22918((Matrix4fc)matrix, x, y, z).method_1336(r, g, b, a).method_60803(0xF000F0);
+        buffer.method_22918((Matrix4fc)matrix, x + w, y, z).method_1336(r, g, b, a).method_60803(0xF000F0);
+        buffer.method_22918((Matrix4fc)matrix, x + w, y + h, z).method_1336(r, g, b, a).method_60803(0xF000F0);
+        buffer.method_22918((Matrix4fc)matrix, x, y + h, z).method_1336(r, g, b, a).method_60803(0xF000F0);
+    }
+
+    private static void drawSingleGlyph3D(Matrix4f matrix, class_4597 consumers, class_327 textRenderer, boolean isCustom, boolean isDefaultFont, CustomFontManager.CustomGlyph customGlyph, net.minecraft.class_5250 charComp, String renderStr, float x, float y, float z, int argb, boolean seeThrough, class_327.class_6415 layerType, int light) {
+        if (isCustom) {
+            CustomFontManager.drawGlyph3D(matrix, consumers, customGlyph, x, y, z, argb, seeThrough, light);
+        } else if (isDefaultFont) {
+            textRenderer.method_27521(renderStr, x, y, argb, false, matrix, consumers, layerType, 0, light);
+        } else {
+            textRenderer.method_27522(charComp, x, y, argb, false, matrix, consumers, layerType, 0, light);
+        }
+    }
+
+    private static void drawGlyphBlurred3D(Matrix4f matrix, class_4597 consumers, class_327 textRenderer, boolean isCustom, boolean isDefaultFont, CustomFontManager.CustomGlyph customGlyph, net.minecraft.class_5250 charComp, String renderStr, float x, float y, float z, int argb, boolean seeThrough, class_327.class_6415 layerType, int light, float rawBlur) {
+        float blur = Math.min(1.0f, Math.max(0.0f, rawBlur) * Math.max(0.0f, HudConfig.INSTANCE.subtitlesBlurStrength));
+        if (blur <= 0.05f) {
+            drawSingleGlyph3D(matrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x, y, z, argb, seeThrough, layerType, light);
+            return;
+        }
+        int alpha = argb >>> 24 & 0xFF;
+        int rgb = argb & 0xFFFFFF;
+        float spread = Math.min(5.0f, blur * 3.2f);
+        int blurAlpha = Math.max(2, (int)((float)alpha * 0.38f));
+        int blurColor = blurAlpha << 24 | rgb;
+        drawSingleGlyph3D(matrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x, y - spread, z, blurColor, seeThrough, layerType, light);
+        drawSingleGlyph3D(matrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x, y + spread, z, blurColor, seeThrough, layerType, light);
+        drawSingleGlyph3D(matrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x - spread, y, z, blurColor, seeThrough, layerType, light);
+        drawSingleGlyph3D(matrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x + spread, y, z, blurColor, seeThrough, layerType, light);
+        int centerAlpha = Math.max(2, (int)((float)alpha * (1.0f - blur * 0.55f)));
+        drawSingleGlyph3D(matrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x, y, z, centerAlpha << 24 | rgb, seeThrough, layerType, light);
+    }
+
+    private static void drawSingleGlyph2D(class_332 context, class_327 textRenderer, boolean isCustom, boolean isDefaultFont, CustomFontManager.CustomGlyph customGlyph, net.minecraft.class_5250 charComp, String renderStr, int x, int y, int argb) {
+        if (isCustom) {
+            CustomFontManager.drawGlyph2D(context, customGlyph, x, y, argb);
+        } else if (isDefaultFont) {
+            context.method_51433(textRenderer, renderStr, x, y, argb, false);
+        } else {
+            context.method_51439(textRenderer, charComp, x, y, argb, false);
+        }
+    }
+
+    private static void drawGlyphBlurred2D(class_332 context, class_327 textRenderer, boolean isCustom, boolean isDefaultFont, CustomFontManager.CustomGlyph customGlyph, net.minecraft.class_5250 charComp, String renderStr, int x, int y, int argb, float rawBlur) {
+        float blur = Math.min(1.0f, Math.max(0.0f, rawBlur) * Math.max(0.0f, HudConfig.INSTANCE.subtitlesBlurStrength));
+        if (blur <= 0.05f) {
+            drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x, y, argb);
+            return;
+        }
+        int alpha = argb >>> 24 & 0xFF;
+        int rgb = argb & 0xFFFFFF;
+        float spread = Math.min(5.0f, blur * 3.2f);
+        int blurAlpha = Math.max(2, (int)((float)alpha * 0.38f));
+        int blurColor = blurAlpha << 24 | rgb;
+        drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x, Math.round((float)y - spread), blurColor);
+        drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x, Math.round((float)y + spread), blurColor);
+        drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, Math.round((float)x - spread), y, blurColor);
+        drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, Math.round((float)x + spread), y, blurColor);
+        int centerAlpha = Math.max(2, (int)((float)alpha * (1.0f - blur * 0.55f)));
+        drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, x, y, centerAlpha << 24 | rgb);
     }
 
     public boolean handleMousePress(double mouseX, double mouseY) {

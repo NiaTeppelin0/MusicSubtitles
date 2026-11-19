@@ -768,7 +768,7 @@ public class InitialSetupScreen extends class_437 {
                     MusicHudRenderer.renderRoundedRect(context, action1X, statusY, advW, statusH, 4, 0xEE092C22);
                     MusicHudRenderer.renderRoundedBorder(context, action1X, statusY, advW, statusH, 4, 0xFF00FF88, 0xFF00FF88);
                     boolean inWorld = this.field_22787 != null && this.field_22787.field_1687 != null;
-                    boolean is3D = "WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_BLOCK".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
+                    boolean is3D = "WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_FOLLOW".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_BLOCK".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
                     String testStatus = (!inWorld && is3D) ? "§a✔ Звук работает! §e(3D-субтитры появятся при входе в мир)" : "§a✔ Звуковой движок и караоке-система работают безупречно!";
                     int tsw = tr.method_1727(testStatus);
                     context.method_51433(tr, testStatus, action1X + (advW - tsw) / 2, statusY + 7, alphaInt << 24 | 0x00FF88, true);

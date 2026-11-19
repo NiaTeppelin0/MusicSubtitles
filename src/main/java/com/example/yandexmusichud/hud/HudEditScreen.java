@@ -139,18 +139,24 @@ extends class_437 {
 
     private static final String[][] ANIMATION_OPTIONS = new String[][]{
         {"KARAOKE_BOUNCE", "Караоке", ""},
+        {"KARAOKE_LINE", "Караоке стр.", ""},
         {"WAVE_FLOAT", "Волна", ""},
         {"ELASTIC_POP", "Пружина", ""},
         {"PULSE_GLOW", "Пульс", ""},
         {"SLIDE_FADE", "Слайд", ""},
         {"CLASSIC", "Классика", ""},
-        {"MISIDE_FALL", "MiSide", ""}
+        {"MISIDE_FALL", "MiSide", ""},
+        {"EXPLOSION", "Взрыв", ""},
+        {"KARAOKE_SHAKE", "Тряска + Глитч", ""},
+        {"BLUR_FOCUS", "Размытие", ""}
     };
 
     private static final String[][] MODE_OPTIONS = new String[][]{
         {"WORLD_3D", "3D в мире", ""},
+        {"WORLD_FOLLOW", "За игроком", ""},
         {"WORLD_BLOCK", "На блоке", ""},
         {"HUD_BOTTOM", "2D экран", ""},
+        {"KARAOKE", "Караоке 2 стр.", ""},
         {"SCREEN_RANDOM", "2D разброс", ""},
         {"CHAT", "В чате", ""},
         {"OFF", "ВЫКЛ", ""}
@@ -923,14 +929,26 @@ extends class_437 {
                 this.method_37063(sSprintHeight);
                 this.registerHelp(sSprintHeight.method_46426(), sSprintHeight.method_46427(), sSprintHeight.method_25368(), sSprintHeight.method_25364(), "Высота при беге", "Смещение слов выше или ниже уровня глаз.", "0.0 блоков держит слова по центру.");
             } else {
-                ModernButtonWidget btnReset2D = new ModernButtonWidget(contentX, contentY + 66, fullW, 19, (class_2561)class_2561.method_43470("Сброс позиции 2D субтитров"), b -> {
-                    HudConfig.INSTANCE.sub2DPositionX = 0.5;
-                    HudConfig.INSTANCE.sub2DPositionY = 0.82;
-                    HudConfig.save();
-                    this.triggerFeedback("2D субтитры сброшены по центру", 58879);
-                });
-                this.method_37063(btnReset2D);
-                this.registerHelp(btnReset2D.method_46426(), btnReset2D.method_46427(), btnReset2D.method_25368(), btnReset2D.method_25364(), "По центру", "Возвращает 2D-субтитры в центр экрана.", "Классическое положение внизу экрана.");
+                boolean is3DOther = "WORLD_FOLLOW".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_BLOCK".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_SURFACE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
+                if (is3DOther) {
+                    ModernButtonWidget btnTest3D = new ModernButtonWidget(contentX, contentY + 66, fullW, 19, (class_2561)class_2561.method_43470("§b✦ Тест 3D субтитров"), b -> {
+                        if (YandexMusicHudMod.INSTANCE != null && YandexMusicHudMod.INSTANCE.getLyricsManager() != null) {
+                            YandexMusicHudMod.INSTANCE.getLyricsManager().spawnTestBubble();
+                        }
+                        this.triggerFeedback("§b✦ Тестовые 3D субтитры запущены!", 58879);
+                    });
+                    this.method_37063(btnTest3D);
+                    this.registerHelp(btnTest3D.method_46426(), btnTest3D.method_46427(), btnTest3D.method_25368(), btnTest3D.method_25364(), "Тест 3D субтитров", "Создаёт тестовую 3D-строку на 15 секунд перед игроком.", "Удобно настроить дистанцию и размер прямо в игре.");
+                } else {
+                    ModernButtonWidget btnReset2D = new ModernButtonWidget(contentX, contentY + 66, fullW, 19, (class_2561)class_2561.method_43470("Сброс позиции 2D субтитров"), b -> {
+                        HudConfig.INSTANCE.sub2DPositionX = 0.5;
+                        HudConfig.INSTANCE.sub2DPositionY = 0.82;
+                        HudConfig.save();
+                        this.triggerFeedback("2D субтитры сброшены по центру", 58879);
+                    });
+                    this.method_37063(btnReset2D);
+                    this.registerHelp(btnReset2D.method_46426(), btnReset2D.method_46427(), btnReset2D.method_25368(), btnReset2D.method_25364(), "По центру", "Возвращает 2D-субтитры в центр экрана.", "Классическое положение внизу экрана.");
+                }
                 double subScaleNorm = ((double)HudConfig.INSTANCE.subtitlesScale - 0.5) / 2.5;
                 ModernSliderWidget sSubScale = new ModernSliderWidget(contentX, contentY + 89, fullW, 16, "Масштаб текста: ", Math.max(0.0, Math.min(1.0, subScaleNorm)), val -> String.format("%.1fx", 0.5 + val * 2.5), val -> {
                     HudConfig.INSTANCE.subtitlesScale = (float)(0.5 + val * 2.5);
@@ -1171,10 +1189,22 @@ extends class_437 {
             this.method_37063(btnYmSettings);
             this.registerHelp(btnYmSettings.method_46426(), btnYmSettings.method_46427(), btnYmSettings.method_25368(), btnYmSettings.method_25364(), "Яндекс Музыка API", "Настройка токена Яндекс, PulseSync и подключения.", "Позволяет получать тексты и управлять музыкой напрямую.");
 
-            ModernButtonWidget btnTabBadge = new ModernButtonWidget(rightCardX, btnY += 20, rightCardW, 17, (class_2561)class_2561.method_43470("Иконка в табе: " + (HudConfig.INSTANCE.tabBadgeEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+            int badgeBtnW = (rightCardW - 2) / 2;
+            ModernButtonWidget btnNametagBadge = new ModernButtonWidget(rightCardX, btnY += 20, badgeBtnW, 17, (class_2561)class_2561.method_43470("Над гол: " + (HudConfig.INSTANCE.playerNametagBadge ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+                boolean next = !HudConfig.INSTANCE.playerNametagBadge;
+                HudConfig.INSTANCE.playerNametagBadge = next;
+                HudConfig.INSTANCE.showOwnNametagBadge = next;
+                HudConfig.save();
+                b.method_25355((class_2561)class_2561.method_43470("Над гол: " + (next ? "§aВКЛ" : "§cВЫКЛ")));
+                this.triggerFeedback(next ? "§aОформление над головой: ВКЛ" : "§cОформление над головой: ВЫКЛ", 58879);
+            });
+            this.method_37063(btnNametagBadge);
+            this.registerHelp(btnNametagBadge.method_46426(), btnNametagBadge.method_46427(), btnNametagBadge.method_25368(), btnNametagBadge.method_25364(), "Оформление над головой", "Включает или убирает компактный бейдж мода над головой игроков.", "Выключите, если хотите скрыть плашку над головой.");
+
+            ModernButtonWidget btnTabBadge = new ModernButtonWidget(rightCardX + badgeBtnW + 2, btnY, rightCardW - badgeBtnW - 2, 17, (class_2561)class_2561.method_43470("В табе: " + (HudConfig.INSTANCE.tabBadgeEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
                 HudConfig.INSTANCE.tabBadgeEnabled = !HudConfig.INSTANCE.tabBadgeEnabled;
                 HudConfig.save();
-                b.method_25355((class_2561)class_2561.method_43470("Иконка в табе: " + (HudConfig.INSTANCE.tabBadgeEnabled ? "§aВКЛ" : "§cВЫКЛ")));
+                b.method_25355((class_2561)class_2561.method_43470("В табе: " + (HudConfig.INSTANCE.tabBadgeEnabled ? "§aВКЛ" : "§cВЫКЛ")));
                 this.triggerFeedback(HudConfig.INSTANCE.tabBadgeEnabled ? "§aИконка мода в табе: ВКЛ" : "§cИконка в табе: ВЫКЛ", 58879);
             });
             this.method_37063(btnTabBadge);
@@ -1258,12 +1288,16 @@ extends class_437 {
             return "Караоке";
         }
         return switch (a.toUpperCase(java.util.Locale.ROOT)) {
+            case "KARAOKE_LINE" -> "Караоке стр.";
             case "WAVE_FLOAT" -> "Волна";
             case "ELASTIC_POP" -> "Пружина";
             case "PULSE_GLOW" -> "Пульс";
             case "SLIDE_FADE" -> "Слайд";
             case "CLASSIC" -> "Классика";
             case "MISIDE_FALL", "MISIDE" -> "MiSide";
+            case "EXPLOSION" -> "Взрыв";
+            case "KARAOKE_SHAKE" -> "Тряска + Глитч";
+            case "BLUR_FOCUS" -> "Размытие";
             default -> "Караоке";
         };
     }
@@ -1274,13 +1308,17 @@ extends class_437 {
             a = "KARAOKE_BOUNCE";
         }
         HudConfig.INSTANCE.subtitlesAnimation = switch (a.toUpperCase(java.util.Locale.ROOT)) {
-            case "KARAOKE_BOUNCE" -> "WAVE_FLOAT";
+            case "KARAOKE_BOUNCE" -> "KARAOKE_LINE";
+            case "KARAOKE_LINE" -> "WAVE_FLOAT";
             case "WAVE_FLOAT" -> "ELASTIC_POP";
             case "ELASTIC_POP" -> "PULSE_GLOW";
             case "PULSE_GLOW" -> "SLIDE_FADE";
             case "SLIDE_FADE" -> "CLASSIC";
             case "CLASSIC" -> "MISIDE_FALL";
-            case "MISIDE_FALL", "MISIDE" -> "KARAOKE_BOUNCE";
+            case "MISIDE_FALL", "MISIDE" -> "EXPLOSION";
+            case "EXPLOSION" -> "KARAOKE_SHAKE";
+            case "KARAOKE_SHAKE" -> "BLUR_FOCUS";
+            case "BLUR_FOCUS" -> "KARAOKE_BOUNCE";
             default -> "KARAOKE_BOUNCE";
         };
         HudConfig.save();
@@ -1292,8 +1330,10 @@ extends class_437 {
         }
         return switch (HudConfig.INSTANCE.subtitlesMode) {
             case "WORLD_3D" -> "3D в мире";
-            case "WORLD_BLOCK" -> "На блоке";
+            case "WORLD_FOLLOW" -> "За игроком";
+            case "WORLD_BLOCK", "WORLD_SURFACE" -> "На блоке";
             case "HUD_BOTTOM" -> "2D экран";
+            case "KARAOKE" -> "Караоке 2 стр.";
             case "SCREEN_RANDOM" -> "2D разброс";
             case "CHAT" -> "В чате";
             default -> "3D в мире";
@@ -1306,9 +1346,11 @@ extends class_437 {
             HudConfig.INSTANCE.subtitlesMode = "WORLD_3D";
         } else {
             switch (HudConfig.INSTANCE.subtitlesMode) {
-                case "WORLD_3D" -> HudConfig.INSTANCE.subtitlesMode = "WORLD_BLOCK";
-                case "WORLD_BLOCK" -> HudConfig.INSTANCE.subtitlesMode = "HUD_BOTTOM";
-                case "HUD_BOTTOM" -> HudConfig.INSTANCE.subtitlesMode = "SCREEN_RANDOM";
+                case "WORLD_3D" -> HudConfig.INSTANCE.subtitlesMode = "WORLD_FOLLOW";
+                case "WORLD_FOLLOW" -> HudConfig.INSTANCE.subtitlesMode = "WORLD_BLOCK";
+                case "WORLD_BLOCK", "WORLD_SURFACE" -> HudConfig.INSTANCE.subtitlesMode = "HUD_BOTTOM";
+                case "HUD_BOTTOM" -> HudConfig.INSTANCE.subtitlesMode = "KARAOKE";
+                case "KARAOKE" -> HudConfig.INSTANCE.subtitlesMode = "SCREEN_RANDOM";
                 case "SCREEN_RANDOM" -> HudConfig.INSTANCE.subtitlesMode = "CHAT";
                 case "CHAT" -> {
                     HudConfig.INSTANCE.subtitlesEnabled = false;
@@ -1317,6 +1359,18 @@ extends class_437 {
                 default -> HudConfig.INSTANCE.subtitlesMode = "WORLD_3D";
             }
         }
+    }
+
+    private static boolean is2DSubtitleMode() {
+        String m = HudConfig.INSTANCE.subtitlesMode;
+        return HudConfig.INSTANCE.subtitlesEnabled
+            && !"WORLD_3D".equalsIgnoreCase(m)
+            && !"WORLD_FOLLOW".equalsIgnoreCase(m)
+            && !"WORLD_BLOCK".equalsIgnoreCase(m)
+            && !"WORLD_SURFACE".equalsIgnoreCase(m)
+            && !"3D_HEAD".equalsIgnoreCase(m)
+            && !"CHAT".equalsIgnoreCase(m)
+            && !"OFF".equalsIgnoreCase(m);
     }
 
     private void cyclePngBackground() {
@@ -1462,7 +1516,7 @@ extends class_437 {
                 }
             }
         }
-        boolean is2DBottom = HudConfig.INSTANCE.subtitlesEnabled && !"WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"WORLD_BLOCK".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"WORLD_SURFACE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"3D_HEAD".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"CHAT".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"OFF".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
+        boolean is2DBottom = HudEditScreen.is2DSubtitleMode();
         if (this.dragging2DSub && is2DBottom) {
             long handle = mc.method_22683().method_4490();
             int mouseState = GLFW.glfwGetMouseButton(handle, 0);
@@ -1797,27 +1851,32 @@ extends class_437 {
     private void renderNametagBadgePreview(class_332 context, int bx, int by, int maxW) {
         class_310 mc = this.field_22787;
         class_2561 playerText = mc != null && mc.field_1724 != null ? mc.field_1724.method_5477() : class_2561.method_43470("Player");
+        boolean enabled = HudConfig.INSTANCE.playerNametagBadge;
         int nameW = this.field_22793.method_27525(playerText);
-        int iconSize = 9;
-        int padLeft = 4;
-        int padRight = 5;
-        int spaceW = this.field_22793.method_1727(" ");
-        int badgeW = padLeft + iconSize + spaceW + nameW + padRight;
-        int badgeH = 14;
+        int iconSize = 7;
+        int padLeft = 3;
+        int gap = 2;
+        int padRight = 4;
+        int badgeW = padLeft + iconSize + gap + nameW + padRight;
+        int badgeH = 11;
         int drawX = bx + Math.max(0, (maxW - badgeW) / 2);
-        int drawY = by;
+        int drawY = by + 1;
 
-        context.method_51433(this.field_22793, "§8Вид бейджа игрока:", bx + 2, drawY - 9, -1, false);
+        context.method_51433(this.field_22793, enabled ? "§8Над головой: §aВКЛ" : "§8Над головой: §cВЫКЛ", bx + 2, drawY - 10, -1, false);
 
-        context.method_25294(drawX, drawY, drawX + badgeW, drawY + badgeH, 0xF2131124);
+        int bgCol = enabled ? 0xCC0E111D : 0x550E111D;
+        int accentCol = enabled ? 0xEE00E5CC : 0x55475569;
+        int rimCol = enabled ? 0x5538BDF8 : 0x33334155;
+        int textCol = enabled ? 0xFFFFFFFF : 0xFF64748B;
+        int iconTint = enabled ? -1 : 0x66FFFFFF;
 
-        context.method_25294(drawX, drawY, drawX + badgeW, drawY + 1, 0xFF00F5D4);
-        context.method_25294(drawX, drawY + badgeH - 1, drawX + badgeW, drawY + badgeH, 0xFF00F5D4);
-        context.method_25294(drawX, drawY, drawX + 1, drawY + badgeH, 0xFF00F5D4);
-        context.method_25294(drawX + badgeW - 1, drawY, drawX + badgeW, drawY + badgeH, 0xFF00F5D4);
+        context.method_25294(drawX, drawY, drawX + badgeW, drawY + badgeH, bgCol);
+        context.method_25294(drawX, drawY, drawX + 2, drawY + badgeH, accentCol);
+        context.method_25294(drawX, drawY, drawX + badgeW, drawY + 1, rimCol);
+        context.method_25294(drawX, drawY + badgeH - 1, drawX + badgeW, drawY + badgeH, rimCol);
 
-        context.method_25291(class_10799.field_56883, PlayerBadgeManager.MOD_ICON, drawX + padLeft, drawY + 2, 0.0f, 0.0f, iconSize, iconSize, iconSize, iconSize, -1);
-        context.method_27535(this.field_22793, playerText, drawX + padLeft + iconSize + spaceW, drawY + 3, -1);
+        context.method_25291(class_10799.field_56883, PlayerBadgeManager.MOD_ICON, drawX + padLeft, drawY + 2, 0.0f, 0.0f, iconSize, iconSize, iconSize, iconSize, iconTint);
+        context.method_27535(this.field_22793, playerText, drawX + padLeft + iconSize + gap, drawY + 2, textCol);
     }
 
     private void renderModBrandHeader(class_332 context, int mouseX, int mouseY, long nowMs) {
@@ -1981,32 +2040,41 @@ extends class_437 {
         }
     }
 
+    private static String[] getSubModePreviewDesc(String key) {
+        if (key == null) {
+            key = "";
+        }
+        String k = key.toUpperCase(Locale.ROOT);
+        if (k.contains("FOLLOW")) {
+            return new String[]{"§b🏃 Следует за игроком", "§73D-текст плавно летит за камерой"};
+        }
+        if (k.contains("3D")) {
+            return new String[]{"§b☁ Парит в воздухе", "§7Объёмный 3D текст возле источника"};
+        }
+        if (k.contains("BLOCK")) {
+            return new String[]{"§a▦ Проекция на блоки", "§7Субтитры ложатся на пол"};
+        }
+        if (k.contains("KARAOKE")) {
+            return new String[]{"§d♫ Двухстрочное караоке", "§7Текущая строчка + следующая ниже"};
+        }
+        if (k.contains("BOTTOM")) {
+            return new String[]{"§e📺 Нижняя панель", "§7Классическая 2D строка внизу экрана"};
+        }
+        if (k.contains("RANDOM")) {
+            return new String[]{"§d✨ Разброс по экрану", "§7Динамическое появление слов в разных точках"};
+        }
+        if (k.contains("CHAT")) {
+            return new String[]{"§f💬 В игровой чат", "§7Отправка строк субтитров в чат"};
+        }
+        return new String[]{"§c✕ Отключено", "§7Субтитры полностью скрыты"};
+    }
+
     private void renderDropdownHoverPreview(class_332 context, DropdownItem item, int dropX, int dropY, int dropW, int itemY, long nowMs) {
         int cardW = 168;
         if ("SUB_MODE".equals(this.activeDropdownId)) {
             String title = "§a✦ Режим: §f" + item.label;
-            String desc1 = "";
-            String desc2 = "";
-            if (item.key.contains("3D")) {
-                desc1 = "§b☁ Парит в воздухе";
-                desc2 = "§7Объёмный 3D текст возле источника";
-            } else if (item.key.contains("BLOCK")) {
-                desc1 = "§a▦ Проекция на блоки";
-                desc2 = "§7Субтитры ложатся на пол";
-            } else if (item.key.contains("BOTTOM")) {
-                desc1 = "§e📺 Нижняя панель";
-                desc2 = "§7Классическая 2D строка внизу экрана";
-            } else if (item.key.contains("RANDOM")) {
-                desc1 = "§d✨ Разброс по экрану";
-                desc2 = "§7Динамическое появление слов в разных точках";
-            } else if (item.key.contains("CHAT")) {
-                desc1 = "§f💬 В игровой чат";
-                desc2 = "§7Отправка строк субтитров в чат";
-            } else {
-                desc1 = "§c✕ Отключено";
-                desc2 = "§7Субтитры полностью скрыты";
-            }
-            int maxTextW = Math.max(this.field_22793.method_1727(title), Math.max(this.field_22793.method_1727(desc1), this.field_22793.method_1727(desc2)));
+            String[] desc = getSubModePreviewDesc(item.key);
+            int maxTextW = Math.max(this.field_22793.method_1727(title), Math.max(this.field_22793.method_1727(desc[0]), this.field_22793.method_1727(desc[1])));
             cardW = Math.max(cardW, maxTextW + 24);
         }
         int cardH = "HUD_STYLE".equals(this.activeDropdownId) ? 62 : ("SUB_MODE".equals(this.activeDropdownId) ? 52 : 46);
@@ -2055,7 +2123,45 @@ extends class_437 {
             context.method_51433(this.field_22793, "§d✦ Анимация: §f" + item.label, cardX + 8, cardY + 6, -1, true);
             String sample = "Музыка §e♪";
             int baseAnimY = cardY + 24;
-            if (item.key.contains("BOUNCE")) {
+            if (item.key.contains("LINE")) {
+                String plain = "Музыка ♪";
+                float p = (float)(nowMs % 1400L) / 1400.0f;
+                int split = Math.max(0, Math.min(plain.length(), (int)(p * (plain.length() + 1))));
+                String filled = plain.substring(0, split);
+                String rest = plain.substring(split);
+                int fw = this.field_22793.method_1727(filled);
+                context.method_51433(this.field_22793, filled, cardX + 12, baseAnimY, 0xFFFFD166, true);
+                context.method_51433(this.field_22793, rest, cardX + 12 + fw, baseAnimY, 0xFF64748B, true);
+                context.method_25294(cardX + 12, baseAnimY + 10, cardX + 12 + Math.max(2, fw), baseAnimY + 11, 0xFFFFD166);
+            } else if (item.key.contains("EXPLOSION")) {
+                float p = (float)(nowMs % 1400L) / 1400.0f;
+                String plain = "Музыка";
+                int cx = cardX + 16;
+                for (int ci = 0; ci < plain.length(); ci++) {
+                    float spread = p < 0.45f ? 0.0f : (p - 0.45f) / 0.55f;
+                    int ox = Math.round(((ci - 2.5f) * 8.0f) * spread);
+                    int oy = Math.round((-10.0f * spread + 16.0f * spread * spread) + ((ci & 1) == 0 ? -2.0f : 2.0f) * spread);
+                    int col = p < 0.45f ? 0xFFFFFFFF : (spread < 0.35f ? 0xFFFFF7C2 : 0xFFFF5555);
+                    context.method_51433(this.field_22793, String.valueOf(plain.charAt(ci)), cx + ox, baseAnimY + oy, col, true);
+                    cx += this.field_22793.method_1727(String.valueOf(plain.charAt(ci)));
+                }
+            } else if (item.key.contains("SHAKE")) {
+                long tick = nowMs / 70L;
+                int jx = (int)(((tick * 37L) % 5L) - 2L);
+                int jy = (int)(((tick * 73L) % 5L) - 2L);
+                context.method_51433(this.field_22793, "Музыка", cardX + 11 - jx, baseAnimY + jy, 0x55FF0000, false);
+                context.method_51433(this.field_22793, "Музыка", cardX + 13 + jx, baseAnimY + jy, 0x5500A9FF, false);
+                context.method_51433(this.field_22793, sample, cardX + 12 + jx, baseAnimY + jy, -1, true);
+                context.method_25294(cardX + 12 + jx, baseAnimY + 10 + jy, cardX + 46 + jx, baseAnimY + 11 + jy, 0xFF00E5FF);
+            } else if (item.key.contains("BLUR")) {
+                float p = (float)Math.sin((double)nowMs * 0.005) * 0.5f + 0.5f;
+                int spread = Math.round(p * 2.5f);
+                if (spread > 0) {
+                    context.method_51433(this.field_22793, sample, cardX + 12 - spread, baseAnimY, 0x55FFFFFF, false);
+                    context.method_51433(this.field_22793, sample, cardX + 12 + spread, baseAnimY, 0x55FFFFFF, false);
+                }
+                context.method_51433(this.field_22793, sample, cardX + 12, baseAnimY, -1, true);
+            } else if (item.key.contains("BOUNCE")) {
                 float bounce = (float)Math.abs(Math.sin((double)nowMs * 0.008)) * 6.0f;
                 context.method_51433(this.field_22793, sample, cardX + 12, baseAnimY - (int)bounce, -1, true);
             } else if (item.key.contains("WAVE")) {
@@ -2089,29 +2195,9 @@ extends class_437 {
             }
         } else if ("SUB_MODE".equals(this.activeDropdownId)) {
             context.method_51433(this.field_22793, "§a✦ Режим: §f" + item.label, cardX + 8, cardY + 6, -1, true);
-            String desc1;
-            String desc2;
-            if (item.key.contains("3D")) {
-                desc1 = "§b☁ Парит в воздухе";
-                desc2 = "§7Объёмный 3D текст возле источника";
-            } else if (item.key.contains("BLOCK")) {
-                desc1 = "§a▦ Проекция на блоки";
-                desc2 = "§7Субтитры ложатся на пол";
-            } else if (item.key.contains("BOTTOM")) {
-                desc1 = "§e📺 Нижняя панель";
-                desc2 = "§7Классическая 2D строка внизу экрана";
-            } else if (item.key.contains("RANDOM")) {
-                desc1 = "§d✨ Разброс по экрану";
-                desc2 = "§7Динамическое появление слов в разных точках";
-            } else if (item.key.contains("CHAT")) {
-                desc1 = "§f💬 В игровой чат";
-                desc2 = "§7Отправка строк субтитров в чат";
-            } else {
-                desc1 = "§c✕ Отключено";
-                desc2 = "§7Субтитры полностью скрыты";
-            }
-            context.method_51433(this.field_22793, desc1, cardX + 10, cardY + 22, -1, false);
-            context.method_51433(this.field_22793, desc2, cardX + 10, cardY + 35, -1, false);
+            String[] desc = getSubModePreviewDesc(item.key);
+            context.method_51433(this.field_22793, desc[0], cardX + 10, cardY + 22, -1, false);
+            context.method_51433(this.field_22793, desc[1], cardX + 10, cardY + 35, -1, false);
         }
     }
 
@@ -2267,6 +2353,29 @@ extends class_437 {
                     context.method_25294(bx + 9, fallY, bx + 12, fallY + 3, 0xFFEC4899);
                     context.method_25294(bx + 14, by + 7, bx + 17, by + 10, 0xFFF43F5E);
                 }
+                case "KARAOKE_LINE" -> {
+                    int fillW = Math.max(2, (int)(t * 14.0f));
+                    context.method_25294(bx + 3, by + 4, bx + 17, by + 6, 0xFF334155);
+                    context.method_25294(bx + 3, by + 4, bx + 3 + fillW, by + 6, 0xFFFFD166);
+                    context.method_25294(bx + 3, by + 8, bx + 3 + fillW, by + 9, 0xFF38BDF8);
+                }
+                case "EXPLOSION" -> {
+                    int d = 1 + (int)(t * 4.0f);
+                    context.method_25294(bx + 9, by + 5, bx + 11, by + 7, 0xFFFDE047);
+                    context.method_25294(bx + 9 - d, by + 5 - d / 2, bx + 11 - d, by + 7 - d / 2, 0xFFFF6B35);
+                    context.method_25294(bx + 9 + d, by + 5 + d / 2, bx + 11 + d, by + 7 + d / 2, 0xFFF43F5E);
+                    context.method_25294(bx + 9 + d / 2, by + 5 - d, bx + 11 + d / 2, by + 7 - d, 0xFFFF9F1C);
+                }
+                case "KARAOKE_SHAKE" -> {
+                    int j = ((int)(nowMs / 80L) & 1) == 0 ? -1 : 1;
+                    context.method_25294(bx + 4, by + 4 + j, bx + 8, by + 7 + j, 0xFFFF00FF);
+                    context.method_25294(bx + 10, by + 4 - j, bx + 16, by + 7 - j, 0xFF00E5FF);
+                    context.method_25294(bx + 4, by + 8, bx + 16, by + 9, 0xFF38BDF8);
+                }
+                case "BLUR_FOCUS" -> {
+                    MusicHudRenderer.renderRoundedRect(context, bx + 3, by + 3, 14, 6, 2, 0x4438BDF8);
+                    MusicHudRenderer.renderRoundedRect(context, bx + 5, by + 4, 10, 4, 1, 0xFFE2E8F0);
+                }
                 default -> {
                     context.method_25294(bx + 5, by + 5, bx + bw - 5, by + 7, 0xFFE2E8F0);
                 }
@@ -2277,12 +2386,21 @@ extends class_437 {
                     MusicHudRenderer.renderRoundedBorder(context, bx + 4, by + 2, 9, 6, 1, 0x8864748B);
                     MusicHudRenderer.renderRoundedRect(context, bx + 7, by + 4, 9, 6, 1, 0xCC38BDF8);
                 }
+                case "WORLD_FOLLOW" -> {
+                    MusicHudRenderer.renderRoundedRect(context, bx + 4, by + 5, 4, 5, 1, 0xFF38BDF8);
+                    MusicHudRenderer.renderRoundedRect(context, bx + 9, by + 3, 8, 5, 1, 0xFFE2E8F0);
+                    context.method_25294(bx + 10, by + 9, bx + 16, by + 10, 0xAA00F5D4);
+                }
                 case "WORLD_BLOCK" -> {
                     MusicHudRenderer.renderRoundedRect(context, bx + 4, by + 6, 12, 4, 1, 0xFF334155);
                     context.method_25294(bx + 5, by + 4, bx + 15, by + 6, 0xFF10B981);
                 }
                 case "HUD_BOTTOM" -> {
                     context.method_25294(bx + 4, by + bh - 4, bx + bw - 4, by + bh - 2, 0xFF38BDF8);
+                }
+                case "KARAOKE" -> {
+                    context.method_25294(bx + 3, by + 4, bx + bw - 3, by + 6, 0xFFFFD166);
+                    context.method_25294(bx + 5, by + 8, bx + bw - 5, by + 9, 0xAA94A3B8);
                 }
                 case "SCREEN_RANDOM" -> {
                     context.method_25294(bx + 3, by + 3, bx + 7, by + 5, 0xFF38BDF8);
@@ -2355,12 +2473,17 @@ extends class_437 {
             }
         }
         float subScale = class_3532.method_15363(HudConfig.INSTANCE.subtitlesScale, 0.5f, 3.0f);
+        boolean isKaraoke = "KARAOKE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
+        String nextPreview = "Следующая строчка караоке ♪";
+        int nextTextW = isKaraoke ? Math.round((float)this.field_22793.method_1727(nextPreview) * 0.80f) : 0;
+        int effectiveW = Math.max(textW, nextTextW);
+        int effectiveH = isKaraoke ? (textH + 14) : textH;
         int subCenterX = (int)((double)this.field_22789 * HudConfig.INSTANCE.sub2DPositionX);
         int subCenterY = (int)((double)this.field_22790 * HudConfig.INSTANCE.sub2DPositionY);
         int padX = 10;
         int padY = 6;
-        int boxW = (int)((float)(textW + padX * 2) * subScale);
-        int boxH = (int)((float)(textH + padY * 2) * subScale);
+        int boxW = (int)((float)(effectiveW + padX * 2) * subScale);
+        int boxH = (int)((float)(effectiveH + padY * 2) * subScale);
         int boxX = subCenterX - boxW / 2;
         int boxY = subCenterY - boxH / 2;
         this.subPreviewW = boxW;
@@ -2382,11 +2505,11 @@ extends class_437 {
         context.method_51448().translate((float)subCenterX + driftX, (float)subCenterY + breathY);
         context.method_51448().scale(subScale, subScale);
         int startX = -textW / 2;
-        int startY = -textH / 2;
+        int startY = -effectiveH / 2;
         if (HudConfig.INSTANCE.subtitlesBgEnabled) {
             int bgAlpha = (int)(HudConfig.INSTANCE.subtitlesBgAlpha * 255.0f);
             int bgColor = bgAlpha << 24 | HudConfig.INSTANCE.subtitlesBgColor & 0xFFFFFF;
-            MusicHudRenderer.renderRoundedRect(context, startX - padX, startY - padY, textW + padX * 2, textH + padY * 2, HudConfig.INSTANCE.subtitlesBgRadius, bgColor);
+            MusicHudRenderer.renderRoundedRect(context, -effectiveW / 2 - padX, startY - padY, effectiveW + padX * 2, effectiveH + padY * 2, HudConfig.INSTANCE.subtitlesBgRadius, bgColor);
         }
         int textColor = 0xFF000000 | HudConfig.INSTANCE.subtitlesColor & 0xFFFFFF;
         int curDrawX = startX;
@@ -2426,6 +2549,14 @@ extends class_437 {
                 context.method_51439(this.field_22793, charComp, curDrawX, startY, textColor, false);
             }
             curDrawX += charW;
+        }
+        if (isKaraoke) {
+            int nextRawW = this.field_22793.method_1727(nextPreview);
+            context.method_51448().pushMatrix();
+            context.method_51448().translate(0.0f, (float)(startY + textH + 5));
+            context.method_51448().scale(0.80f, 0.80f);
+            context.method_51433(this.field_22793, nextPreview, -nextRawW / 2, 0, 0x8894A3B8, HudConfig.INSTANCE.subtitlesTextShadow);
+            context.method_51448().popMatrix();
         }
         context.method_51448().popMatrix();
     }
@@ -2667,7 +2798,7 @@ extends class_437 {
             this.dragOffsetY = my - this.hudY;
             return true;
         }
-        boolean is2DSub = HudConfig.INSTANCE.subtitlesEnabled && !"WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"WORLD_BLOCK".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"WORLD_SURFACE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"3D_HEAD".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"CHAT".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"OFF".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
+        boolean is2DSub = HudEditScreen.is2DSubtitleMode();
         if (is2DSub) {
             int subCenterX = (int)((double)this.field_22789 * HudConfig.INSTANCE.sub2DPositionX);
             int subCenterY = (int)((double)this.field_22790 * HudConfig.INSTANCE.sub2DPositionY);
@@ -2752,7 +2883,7 @@ extends class_437 {
             }
             return true;
         }
-        boolean is2DBottom = HudConfig.INSTANCE.subtitlesEnabled && !"WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"WORLD_BLOCK".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"WORLD_SURFACE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"3D_HEAD".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"CHAT".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) && !"OFF".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
+        boolean is2DBottom = HudEditScreen.is2DSubtitleMode();
         if (this.dragging2DSub && is2DBottom) {
             int newCenterX = mx - this.dragSubOffsetX;
             int newCenterY = my - this.dragSubOffsetY;

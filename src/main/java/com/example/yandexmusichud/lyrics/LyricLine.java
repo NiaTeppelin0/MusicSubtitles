@@ -1,5 +1,6 @@
 package com.example.yandexmusichud.lyrics;
 
+import com.example.yandexmusichud.config.HudConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +36,7 @@ public class LyricLine {
     private final String[] charAnims;
     private final String[] charFonts;
     private final boolean hasMisideAnim;
+    private final boolean hasExplosionAnim;
     private volatile CachedWrap cachedWrap = null;
 
     public LyricLine(long startMs, long endMs, String text, List<Word> words) {
@@ -94,6 +96,10 @@ public class LyricLine {
                         case "pulse" -> "PULSE_GLOW";
                         case "slide" -> "SLIDE_FADE";
                         case "classic" -> "CLASSIC";
+                        case "explosion", "blast", "boom" -> "EXPLOSION";
+                        case "karaoke_line", "line", "sweep" -> "KARAOKE_LINE";
+                        case "shake", "karaoke_shake", "glitch" -> "KARAOKE_SHAKE";
+                        case "blur", "blur_focus", "focus" -> "BLUR_FOCUS";
                         default -> tagContent.toUpperCase(Locale.ROOT);
                     };
                     i = closeIdx + 1;
@@ -180,19 +186,27 @@ public class LyricLine {
         }
         this.charAnims = anims.toArray(new String[0]);
         boolean foundMiside = false;
+        boolean foundExplosion = false;
         for (String a : this.charAnims) {
             if ("MISIDE_FALL".equalsIgnoreCase(a)) {
                 foundMiside = true;
-                break;
+            }
+            if ("EXPLOSION".equalsIgnoreCase(a)) {
+                foundExplosion = true;
             }
         }
         this.hasMisideAnim = foundMiside;
+        this.hasExplosionAnim = foundExplosion;
         this.charFonts = fonts.toArray(new String[0]);
         this.words = LyricLine.realignWordsToPlainText(words, this.text);
     }
 
     public boolean hasMisideAnim() {
         return this.hasMisideAnim;
+    }
+
+    public boolean hasExplosionAnim() {
+        return this.hasExplosionAnim;
     }
 
     private static List<Word> realignWordsToPlainText(List<Word> rawWords, String plainText) {
@@ -527,6 +541,72 @@ public class LyricLine {
         return trackPosMs >= charStartMs;
     }
 
+    public long getExplosionTriggerMs() {
+        long dur = Math.max(1L, this.endMs - this.startMs);
+        long lead = Math.min(180L, dur / 5L);
+        if (this.vocalEndMs > this.startMs && this.vocalEndMs < this.endMs) {
+            return Math.min(this.vocalEndMs, this.endMs - lead);
+        }
+        return this.endMs - lead;
+    }
+
+    public long getExplosionElapsedMs(long trackPosMs) {
+        long trigger = this.getExplosionTriggerMs();
+        return trackPosMs >= trigger ? trackPosMs - trigger : -1L;
+    }
+
+    private long explosionCharHash(int charIndex, int lineIdx) {
+        int txtLen = this.text != null ? this.text.length() : 0;
+        return (((long)charIndex * 2654435761L) ^ ((long)lineIdx * 40503L) ^ ((long)txtLen * 92821L) ^ 0x5DEECE66DL) & 0x7FFFFFFFL;
+    }
+
+    private float computeSweepCharIndex(long trackPosMs) {
+        if (this.text == null || this.text.isEmpty()) {
+            return 0.0f;
+        }
+        int textLen = this.text.length();
+        if (!this.words.isEmpty()) {
+            Word first = this.words.get(0);
+            if (trackPosMs < first.startMs()) {
+                return 0.0f;
+            }
+            for (int wi = 0; wi < this.words.size(); wi++) {
+                Word w = this.words.get(wi);
+                if (trackPosMs <= w.endMs()) {
+                    long wDur = Math.max(1L, w.endMs() - w.startMs());
+                    float wf = Math.max(0.0f, Math.min(1.0f, (float)(trackPosMs - w.startMs()) / (float)wDur));
+                    return (float)w.charStart() + (float)(w.charEnd() - w.charStart()) * wf;
+                }
+                if (wi + 1 < this.words.size()) {
+                    Word nextW = this.words.get(wi + 1);
+                    if (trackPosMs < nextW.startMs()) {
+                        long gapDur = Math.max(1L, nextW.startMs() - w.endMs());
+                        float gf = Math.max(0.0f, Math.min(1.0f, (float)(trackPosMs - w.endMs()) / (float)gapDur));
+                        return (float)w.charEnd() + (float)(nextW.charStart() - w.charEnd()) * gf;
+                    }
+                }
+            }
+            return (float)textLen;
+        }
+        float dur = Math.max(1.0f, (float)(this.vocalEndMs - this.startMs));
+        float frac = Math.max(0.0f, Math.min(1.0f, (float)(trackPosMs - this.startMs) / dur));
+        return frac * (float)textLen;
+    }
+
+    public float getLineSweepCharProgress(int charIndex, long trackPosMs) {
+        float sweepIndex = this.computeSweepCharIndex(trackPosMs);
+        return Math.max(0.0f, Math.min(1.0f, (sweepIndex - (float)charIndex + 0.65f) / 1.35f));
+    }
+
+    public float getSubLineSweepFraction(SubLine sl, long trackPosMs) {
+        if (sl == null) {
+            return 0.0f;
+        }
+        int span = Math.max(1, sl.charEnd() - sl.charStart());
+        float sweepIndex = this.computeSweepCharIndex(trackPosMs);
+        return Math.max(0.0f, Math.min(1.0f, (sweepIndex - (float)sl.charStart()) / (float)span));
+    }
+
     public float getCharAnimationOffsetY(int charIndex, long trackPosMs, long systemTimeMs, String animMode) {
         if (this.charAnims != null && charIndex >= 0 && charIndex < this.charAnims.length && this.charAnims[charIndex] != null) {
             animMode = this.charAnims[charIndex];
@@ -573,6 +653,39 @@ public class LyricLine {
             }
             case "MISIDE_FALL": {
                 return this.getCharAnimationOffsetY(charIndex, trackPosMs, systemTimeMs, animMode, 28.0f);
+            }
+            case "EXPLOSION": {
+                long blastMs = this.getExplosionElapsedMs(trackPosMs);
+                if (blastMs >= 0L) {
+                    float t = Math.min(1.2f, (float)blastMs / 1000.0f);
+                    long h = this.explosionCharHash(charIndex, 0);
+                    float vy = -46.0f - (float)((h / 101L) % 55L) * 0.95f;
+                    return vy * t + 0.5f * 175.0f * t * t;
+                }
+                float p = this.getCharActiveProgress(charIndex, trackPosMs);
+                float lift = (p >= 0.0f && p <= 1.0f) ? -2.4f * (float)Math.sin((double)p * Math.PI) : 0.0f;
+                long until = this.getExplosionTriggerMs() - trackPosMs;
+                if (until >= 0L && until < 140L) {
+                    lift += (float)Math.sin((double)systemTimeMs * 0.09 + (double)charIndex * 2.1) * 0.9f;
+                }
+                return lift;
+            }
+            case "KARAOKE_LINE": {
+                float fill = this.getLineSweepCharProgress(charIndex, trackPosMs);
+                if (fill > 0.001f && fill < 0.999f) {
+                    return -1.3f * (float)Math.sin((double)fill * Math.PI);
+                }
+                return 0.0f;
+            }
+            case "KARAOKE_SHAKE": {
+                float p = this.getCharActiveProgress(charIndex, trackPosMs);
+                if (p >= 0.0f && p <= 1.0f) {
+                    return -1.8f * (float)Math.sin((double)p * Math.PI);
+                }
+                return 0.0f;
+            }
+            case "BLUR_FOCUS": {
+                return (float)Math.sin((double)systemTimeMs / 480.0 + (double)charIndex * 0.25) * 0.9f;
             }
         }
         return 0.0f;
@@ -653,6 +766,15 @@ public class LyricLine {
         if (this.charAnims != null && charIndex >= 0 && charIndex < this.charAnims.length && this.charAnims[charIndex] != null) {
             animMode = this.charAnims[charIndex];
         }
+        if (animMode != null && "EXPLOSION".equalsIgnoreCase(animMode)) {
+            long blastMs = this.getExplosionElapsedMs(trackPosMs);
+            if (blastMs < 0L) {
+                return 0.0f;
+            }
+            float t = Math.min(1.2f, (float)blastMs / 1000.0f);
+            long h = this.explosionCharHash(charIndex, 0);
+            return (((h / 17L) & 1L) == 0L ? 1.0f : -1.0f) * (160.0f + (float)(h % 180L)) * t;
+        }
         if (animMode == null || !"MISIDE_FALL".equalsIgnoreCase(animMode)) {
             return 0.0f;
         }
@@ -680,6 +802,17 @@ public class LyricLine {
     public float getCharScatterX(int charIndex, long trackPosMs, String animMode, int lineIdx, int lineCount, int charPosInLine, int lineLength, float maxFallDist) {
         if (this.charAnims != null && charIndex >= 0 && charIndex < this.charAnims.length && this.charAnims[charIndex] != null) {
             animMode = this.charAnims[charIndex];
+        }
+        if (animMode != null && "EXPLOSION".equalsIgnoreCase(animMode)) {
+            long blastMs = this.getExplosionElapsedMs(trackPosMs);
+            if (blastMs < 0L) {
+                return 0.0f;
+            }
+            float t = Math.min(1.2f, (float)blastMs / 1000.0f);
+            long h = this.explosionCharHash(charIndex, lineIdx);
+            float normX = lineLength > 1 ? ((float)charPosInLine / (float)(lineLength - 1) - 0.5f) * 2.0f : 0.0f;
+            float vx = normX * 72.0f + (float)((h % 101L) - 50L) * 0.85f;
+            return vx * t * (1.0f - 0.18f * t);
         }
         if (animMode == null || !"MISIDE_FALL".equalsIgnoreCase(animMode)) {
             return 0.0f;
@@ -719,6 +852,16 @@ public class LyricLine {
         if (this.charAnims != null && charIndex >= 0 && charIndex < this.charAnims.length && this.charAnims[charIndex] != null) {
             animMode = this.charAnims[charIndex];
         }
+        if (animMode != null && "EXPLOSION".equalsIgnoreCase(animMode)) {
+            long blastMs = this.getExplosionElapsedMs(trackPosMs);
+            if (blastMs < 0L) {
+                return 0.0f;
+            }
+            float t = Math.min(1.2f, (float)blastMs / 1000.0f);
+            long h = this.explosionCharHash(charIndex, lineIdx);
+            float vz = (float)(((h / 5657L) % 101L) - 50L) * 1.15f;
+            return vz * t * (1.0f - 0.18f * t);
+        }
         if (animMode == null || !"MISIDE_FALL".equalsIgnoreCase(animMode)) {
             return 0.0f;
         }
@@ -754,6 +897,15 @@ public class LyricLine {
     public float getCharRandomYaw(int charIndex, long trackPosMs, String animMode, int lineIdx, int lineCount, int charPosInLine, int lineLength, float maxFallDist) {
         if (this.charAnims != null && charIndex >= 0 && charIndex < this.charAnims.length && this.charAnims[charIndex] != null) {
             animMode = this.charAnims[charIndex];
+        }
+        if (animMode != null && "EXPLOSION".equalsIgnoreCase(animMode)) {
+            long blastMs = this.getExplosionElapsedMs(trackPosMs);
+            if (blastMs < 0L) {
+                return 0.0f;
+            }
+            float t = Math.min(1.2f, (float)blastMs / 1000.0f);
+            long h = this.explosionCharHash(charIndex, lineIdx);
+            return (((h / 31L) & 1L) == 0L ? 1.0f : -1.0f) * (140.0f + (float)((h / 7L) % 180L)) * t;
         }
         if (animMode == null || !"MISIDE_FALL".equalsIgnoreCase(animMode)) {
             return 0.0f;
@@ -870,8 +1022,302 @@ public class LyricLine {
                 }
                 return alphaInt << 24 | baseRgb & 0xFFFFFF;
             }
+            case "EXPLOSION": {
+                long blastMs = this.getExplosionElapsedMs(trackPosMs);
+                if (blastMs >= 0L) {
+                    float t = Math.min(1.2f, (float)blastMs / 1000.0f);
+                    if (t < 0.14f) {
+                        return LyricLine.blendTo(alphaInt << 24 | activeColorRgb & 0xFFFFFF, 0xFFF7C2, t / 0.14f);
+                    }
+                    if (t < 0.45f) {
+                        return LyricLine.blendTo(alphaInt << 24 | 0xFF8A00, 0xFF2E4C, (t - 0.14f) / 0.31f);
+                    }
+                    return alphaInt << 24 | 0xFF2E4C;
+                }
+                float p = this.getCharActiveProgress(charIndex, trackPosMs);
+                if (p >= 0.0f && p <= 1.0f) {
+                    return alphaInt << 24 | activeColorRgb & 0xFFFFFF;
+                }
+                return alphaInt << 24 | baseRgb & 0xFFFFFF;
+            }
+            case "KARAOKE_LINE": {
+                float fill = this.getLineSweepCharProgress(charIndex, trackPosMs);
+                if (fill <= 0.001f) {
+                    int dimAlpha = Math.max(12, (int)((float)alphaInt * 0.52f));
+                    return dimAlpha << 24 | baseRgb & 0xFFFFFF;
+                }
+                if (fill >= 0.999f) {
+                    return alphaInt << 24 | activeColorRgb & 0xFFFFFF;
+                }
+                int sweptAlpha = Math.max(12, Math.min(255, (int)((float)alphaInt * (0.52f + 0.48f * fill))));
+                int mixed = LyricLine.blendTo(sweptAlpha << 24 | baseRgb & 0xFFFFFF, activeColorRgb & 0xFFFFFF, fill);
+                float sheen = 0.35f * (float)Math.sin((double)fill * Math.PI);
+                return LyricLine.blendTo(mixed, 0xFFFFFF, sheen);
+            }
+            case "KARAOKE_SHAKE": {
+                float p = this.getCharActiveProgress(charIndex, trackPosMs);
+                if (p >= 0.0f && p <= 1.0f) {
+                    return alphaInt << 24 | activeColorRgb & 0xFFFFFF;
+                }
+                if (p > 1.0f) {
+                    return alphaInt << 24 | baseRgb & 0xFFFFFF;
+                }
+                int dimAlpha = Math.max(20, (int)((float)alphaInt * 0.75f));
+                return dimAlpha << 24 | baseRgb & 0xFFFFFF;
+            }
+            case "BLUR_FOCUS": {
+                float p = this.getCharActiveProgress(charIndex, trackPosMs);
+                if (p >= 0.0f && p <= 1.0f) {
+                    float smooth = (float)Math.sin((double)p * Math.PI);
+                    return LyricLine.blendTo(alphaInt << 24 | baseRgb & 0xFFFFFF, activeColorRgb & 0xFFFFFF, 0.45f + 0.55f * smooth);
+                }
+                return alphaInt << 24 | baseRgb & 0xFFFFFF;
+            }
         }
         return alphaInt << 24 | baseRgb & 0xFFFFFF;
+    }
+
+    public int getWordIndexAt(int charIndex) {
+        if (this.words.isEmpty()) {
+            return -1;
+        }
+        for (int i = 0; i < this.words.size(); ++i) {
+            Word w = this.words.get(i);
+            if (charIndex < w.charStart() || charIndex >= w.charEnd()) continue;
+            return i;
+        }
+        return -1;
+    }
+
+    private int syntheticWordIndex(int charIndex) {
+        if (this.text == null || this.text.isEmpty()) {
+            return 0;
+        }
+        int wordIdx = -1;
+        boolean prevSpace = true;
+        int limit = Math.min(charIndex, this.text.length() - 1);
+        for (int i = 0; i <= limit; ++i) {
+            boolean isSpace = Character.isWhitespace(this.text.charAt(i));
+            if (!isSpace && prevSpace) {
+                ++wordIdx;
+            }
+            prevSpace = isSpace;
+        }
+        return wordIdx;
+    }
+
+    public boolean isWordActive(int wordIndex, long trackPosMs) {
+        if (wordIndex >= 0 && wordIndex < this.words.size()) {
+            Word w = this.words.get(wordIndex);
+            return trackPosMs >= w.startMs() && trackPosMs <= w.endMs();
+        }
+        return false;
+    }
+
+    public boolean isSegmentActive(int charStart, int charEnd, long trackPosMs) {
+        if (!this.words.isEmpty()) {
+            for (int i = charStart; i < charEnd; ++i) {
+                int wIdx = this.getWordIndexAt(i);
+                if (wIdx >= 0 && this.isWordActive(wIdx, trackPosMs)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        for (int i = charStart; i < charEnd; ++i) {
+            if (!this.isCharActive(i, trackPosMs)) continue;
+            return true;
+        }
+        return false;
+    }
+
+    public List<WordSeg> getWordSegments(SubLine subLine, class_327 textRenderer, String defaultFont) {
+        ArrayList<WordSeg> segs = new ArrayList<WordSeg>();
+        if (subLine == null || subLine.charEnd() <= subLine.charStart() || this.text == null || this.text.isEmpty()) {
+            return segs;
+        }
+        boolean hasWords = !this.words.isEmpty();
+        int start = Math.max(0, subLine.charStart());
+        int end = Math.min(this.text.length(), subLine.charEnd());
+        int curX = 0;
+        int curWordIdx = -1;
+        int segCharStart = -1;
+        int segXStart = 0;
+        int lastNonSpaceIdx = -1;
+        int lastNonSpaceXEnd = 0;
+        for (int i = start; i < end; ++i) {
+            char c = this.text.charAt(i);
+            boolean isSpace = Character.isWhitespace(c);
+            int wIdx;
+            if (hasWords) {
+                wIdx = this.getWordIndexAt(i);
+                if (wIdx < 0) {
+                    wIdx = curWordIdx >= 0 ? curWordIdx : (isSpace ? -1 : 0);
+                }
+            } else {
+                wIdx = this.syntheticWordIndex(i);
+            }
+            if (wIdx != curWordIdx) {
+                if (curWordIdx >= 0 && lastNonSpaceXEnd > segXStart) {
+                    segs.add(new WordSeg(curWordIdx, segCharStart, lastNonSpaceIdx + 1, segXStart, lastNonSpaceXEnd));
+                }
+                curWordIdx = wIdx;
+                segCharStart = i;
+                segXStart = curX;
+                lastNonSpaceIdx = -1;
+                lastNonSpaceXEnd = curX;
+            }
+            String cf = this.getCharFont(i);
+            if (cf == null || cf.isEmpty()) {
+                cf = defaultFont;
+            }
+            int charW = Math.round(LyricLine.measureCharWidth(textRenderer, c, cf));
+            if (!isSpace) {
+                lastNonSpaceIdx = i;
+                lastNonSpaceXEnd = curX + charW;
+            }
+            curX += charW;
+        }
+        if (curWordIdx >= 0 && lastNonSpaceXEnd > segXStart) {
+            segs.add(new WordSeg(curWordIdx, segCharStart, lastNonSpaceIdx + 1, segXStart, lastNonSpaceXEnd));
+        }
+        return segs;
+    }
+
+    public float getWordShakeX(int wordIndex, long systemTimeMs) {
+        return this.getWordShakeX(wordIndex, systemTimeMs, 1.0f);
+    }
+
+    public float getWordShakeX(int wordIndex, long systemTimeMs, float speedMultiplier) {
+        return this.getWordRandom(wordIndex, this.getWordTick(wordIndex, systemTimeMs, speedMultiplier), 0L) * HudConfig.INSTANCE.subtitlesShakeAmount;
+    }
+
+    public float getWordShakeY(int wordIndex, long systemTimeMs) {
+        return this.getWordShakeY(wordIndex, systemTimeMs, 1.0f);
+    }
+
+    public float getWordShakeY(int wordIndex, long systemTimeMs, float speedMultiplier) {
+        return this.getWordRandom(wordIndex, this.getWordTick(wordIndex, systemTimeMs, speedMultiplier), 447710173L) * HudConfig.INSTANCE.subtitlesShakeAmount * 0.85f;
+    }
+
+    public float getWordRotation(int wordIndex, long systemTimeMs) {
+        return this.getWordRotation(wordIndex, systemTimeMs, 1.0f);
+    }
+
+    public float getWordRotation(int wordIndex, long systemTimeMs, float speedMultiplier) {
+        float maxRot = HudConfig.INSTANCE.subtitlesWordMaxRotation;
+        return maxRot <= 0.0f ? 0.0f : this.getWordRandom(wordIndex, this.getWordTick(wordIndex, systemTimeMs, speedMultiplier), 918273645L) * maxRot;
+    }
+
+    private long getWordTick(int wordIndex, long systemTimeMs, float speedMultiplier) {
+        int safeIdx = Math.max(0, wordIndex);
+        float clampedSpeed = class_3532.method_15363(HudConfig.INSTANCE.subtitlesShakeSpeed, 0.0f, 1.0f);
+        long intervalMs = (long)class_3532.method_15363((float)HudConfig.INSTANCE.subtitlesWordRotationIntervalMs * (0.9f - clampedSpeed * 0.8f), 80.0f, 4000.0f);
+        if (speedMultiplier > 1.0f) {
+            intervalMs = Math.max(40L, (long)((float)intervalMs / speedMultiplier));
+        }
+        long phase = (long)(LyricLine.hash01((long)safeIdx * 2654435761L + 7L) * (float)intervalMs);
+        return (systemTimeMs + phase) / intervalMs;
+    }
+
+    private float getWordRandom(int wordIndex, long tick, long salt) {
+        return LyricLine.hash01((long)Math.max(0, wordIndex) * 131L + salt + tick * 8191L) * 2.0f - 1.0f;
+    }
+
+    public static float hash01(long seed) {
+        seed ^= seed >>> 33;
+        seed *= -49064778989728563L;
+        seed ^= seed >>> 33;
+        seed *= -4265267296055464877L;
+        seed ^= seed >>> 33;
+        return (float)((int)(seed >>> 40) & 0xFFFFFF) / 1.6777216E7f;
+    }
+
+    public static float getChromaOffset(int charIdx, long systemTimeMs) {
+        float strength = HudConfig.INSTANCE.subtitlesChromaStrength;
+        if (HudConfig.INSTANCE.subtitlesChromaEnabled && strength > 0.0f) {
+            long bucket = systemTimeMs / 60L;
+            float r = LyricLine.hash01((long)charIdx * 40503L + bucket * 92821L + 3L);
+            return strength * (0.35f + r * 0.65f);
+        }
+        return 0.0f;
+    }
+
+    public static boolean isGlitchActive(long systemTimeMs) {
+        if (!HudConfig.INSTANCE.subtitlesGlitchEnabled) {
+            return false;
+        }
+        long everyMs = Math.max(200L, (long)HudConfig.INSTANCE.subtitlesGlitchEveryMs);
+        long durMs = Math.max(20L, (long)HudConfig.INSTANCE.subtitlesGlitchDurationMs);
+        return Math.floorMod(systemTimeMs, everyMs) < durMs;
+    }
+
+    public static float getGlitchEnvelope(long systemTimeMs) {
+        if (!LyricLine.isGlitchActive(systemTimeMs)) {
+            return 0.0f;
+        }
+        long everyMs = Math.max(200L, (long)HudConfig.INSTANCE.subtitlesGlitchEveryMs);
+        long durMs = Math.max(20L, (long)HudConfig.INSTANCE.subtitlesGlitchDurationMs);
+        float frac = (float)Math.floorMod(systemTimeMs, everyMs) / (float)durMs;
+        return (float)Math.sin((double)frac * Math.PI);
+    }
+
+    public static float getGlitchJitter(int charIdx, long systemTimeMs) {
+        float strength = HudConfig.INSTANCE.subtitlesGlitchStrength;
+        float env = LyricLine.getGlitchEnvelope(systemTimeMs);
+        if (env <= 0.0f || strength <= 0.0f) {
+            return 0.0f;
+        }
+        long bucket = systemTimeMs / 55L;
+        return (LyricLine.hash01((long)charIdx * 61L + bucket * 131L + 7L) * 2.0f - 1.0f) * strength * env;
+    }
+
+    public static int blendTo(int argb, int targetRgb, float t) {
+        int alpha = argb & 0xFF000000;
+        if (t <= 0.0f) {
+            return argb;
+        }
+        if (t >= 1.0f) {
+            return alpha | (targetRgb & 0xFFFFFF);
+        }
+        int r0 = argb >> 16 & 0xFF;
+        int g0 = argb >> 8 & 0xFF;
+        int b0 = argb & 0xFF;
+        int r1 = targetRgb >> 16 & 0xFF;
+        int g1 = targetRgb >> 8 & 0xFF;
+        int b1 = targetRgb & 0xFF;
+        int r = Math.max(0, Math.min(255, (int)((float)r0 + (float)(r1 - r0) * t)));
+        int g = Math.max(0, Math.min(255, (int)((float)g0 + (float)(g1 - g0) * t)));
+        int b = Math.max(0, Math.min(255, (int)((float)b0 + (float)(b1 - b0) * t)));
+        return alpha | (r << 16) | (g << 8) | b;
+    }
+
+    public float getCharBlur(int charIndex, long trackPosMs, long systemTimeMs, String animMode) {
+        if (this.charAnims != null && charIndex >= 0 && charIndex < this.charAnims.length && this.charAnims[charIndex] != null) {
+            animMode = this.charAnims[charIndex];
+        }
+        if (animMode == null || !"BLUR_FOCUS".equalsIgnoreCase(animMode)) {
+            return 0.0f;
+        }
+        long enterDur = 460L;
+        long stagger = 18L;
+        long exitDur = 380L;
+        long charEnterStart = this.startMs + (long)charIndex * stagger;
+        float enterProgress = class_3532.method_15363((float)(trackPosMs - charEnterStart) / (float)enterDur, 0.0f, 1.0f);
+        float blur = 1.0f - LyricLine.easeOutCubic(enterProgress);
+        if (trackPosMs > this.endMs) {
+            float exitProgress = class_3532.method_15363((float)(trackPosMs - this.endMs) / (float)exitDur, 0.0f, 1.0f);
+            blur = Math.max(blur, LyricLine.easeOutCubic(exitProgress));
+        }
+        return class_3532.method_15363(blur, 0.0f, 1.0f);
+    }
+
+    private static float easeOutCubic(float t) {
+        float f = t - 1.0f;
+        return f * f * f + 1.0f;
+    }
+
+    public record WordSeg(int wordIndex, int charStart, int charEnd, int xStart, int xEnd) {
     }
 
     public boolean hasCustomFonts() {

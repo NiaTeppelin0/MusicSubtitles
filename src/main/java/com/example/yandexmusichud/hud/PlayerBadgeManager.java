@@ -170,18 +170,18 @@ public class PlayerBadgeManager {
                 continue;
             }
 
-            float heightOffset = player.method_17682() + (isSelf ? 0.48f : 0.62f);
+            float heightOffset = player.method_17682() + (isSelf ? 0.34f : 0.46f);
             class_2561 playerText = player.method_5477();
             int nameW = textRenderer.method_27525(playerText);
-            float iconSize = 9.0f;
-            float padLeft = 4.0f;
-            float padRight = 5.0f;
-            float spaceW = (float)textRenderer.method_1727(" ");
-            float badgeW = padLeft + iconSize + spaceW + nameW + padRight;
-            float badgeH = 10.0f;
+            float iconSize = 6.5f;
+            float padLeft = 2.6f;
+            float gap = 2.0f;
+            float padRight = 3.0f;
+            float badgeW = padLeft + iconSize + gap + (float)nameW + padRight;
+            float badgeH = 9.0f;
             float x = -badgeW / 2.0f;
             float y = -badgeH / 2.0f;
-            float scale = 0.025f;
+            float scale = 0.0195f;
 
             matrices.method_22903();
             matrices.method_46416((float)dx, (float)dy + heightOffset, (float)dz);
@@ -189,19 +189,17 @@ public class PlayerBadgeManager {
             matrices.method_22905(-scale, -scale, scale);
             Matrix4f matrix4f = matrices.method_23760().method_23761();
 
-            drawColorQuad(matrix4f, consumers, x, y, badgeW, badgeH, 0x13, 0x11, 0x24, 0xF2);
-
-            drawColorQuad(matrix4f, consumers, x, y, badgeW, 1.0f, 0x00, 0xF5, 0xD4, 0xFF);
-            drawColorQuad(matrix4f, consumers, x, y + badgeH - 1.0f, badgeW, 1.0f, 0x00, 0xF5, 0xD4, 0xFF);
-            drawColorQuad(matrix4f, consumers, x, y, 1.0f, badgeH, 0x00, 0xF5, 0xD4, 0xFF);
-            drawColorQuad(matrix4f, consumers, x + badgeW - 1.0f, y, 1.0f, badgeH, 0x00, 0xF5, 0xD4, 0xFF);
+            drawColorQuad(matrix4f, consumers, x, y, badgeW, badgeH, 0x0E, 0x11, 0x1D, 0xC8);
+            drawColorQuad(matrix4f, consumers, x, y, 1.1f, badgeH, 0x00, 0xE5, 0xCC, 0xF0);
+            drawColorQuad(matrix4f, consumers, x, y, badgeW, 0.4f, 0x38, 0xBD, 0xF8, 0x66);
+            drawColorQuad(matrix4f, consumers, x, y + badgeH - 0.4f, badgeW, 0.4f, 0x38, 0xBD, 0xF8, 0x44);
 
             float iconX = x + padLeft;
             float iconY = y + (badgeH - iconSize) / 2.0f;
             drawTexturedQuad(matrix4f, consumers, iconX, iconY, iconSize, iconSize, MOD_ICON);
 
-            float textX = iconX + iconSize + spaceW;
-            float textY = y + 1.0f;
+            float textX = iconX + iconSize + gap;
+            float textY = y + 0.5f;
             textRenderer.method_27522(playerText, textX, textY, 0xFFFFFFFF, true, matrix4f, consumers, class_327.class_6415.field_33994, 0, 0xF000F0);
 
             if (consumers instanceof class_4597.class_4598 immediate) {

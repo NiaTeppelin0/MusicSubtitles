@@ -187,13 +187,17 @@ implements ClientModInitializer {
             }));
             root.then(ClientCommandManager.literal("anim").executes(ctx -> {
                 String current = HudConfig.INSTANCE.subtitlesAnimation;
-                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §fТекущая анимация субтитров: §e" + current + "\n§7Доступные режимы: §abounce §7(Караоке прыжок), §bwave §7(Неоновая волна), §cmiside §7(MiSide падение), §dpop §7(Упругий поп-ап), §6pulse §7(Пульс в такт), §eslide §7(Слайд-появление), §fclassic §7(Классика)\n§7Использование: §e/musicsubtitles anim <режим> §7или §e/musicsubtitles nextanim"));
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §fТекущая анимация субтитров: §e" + current + "\n§7Доступные режимы: §abounce §7(Караоке прыжок), §eline §7(Караоке построчно), §bwave §7(Неоновая волна), §cmiside §7(MiSide падение), §6explosion §7(Взрыв), §dshake §7(Тряска+Глитч), §3blur §7(Размытие), §dpop §7(Пружина), §6pulse §7(Пульс), §eslide §7(Слайд), §fclassic §7(Классика)\n§7Использование: §e/musicsubtitles anim <режим> §7или §e/musicsubtitles nextanim"));
                 return 1;
-            }).then(ClientCommandManager.argument("mode", (ArgumentType)StringArgumentType.word()).suggests((ctx, builder) -> class_2172.method_9265(List.of("bounce", "wave", "miside", "pop", "pulse", "slide", "classic"), (SuggestionsBuilder)builder)).executes(ctx -> {
+            }).then(ClientCommandManager.argument("mode", (ArgumentType)StringArgumentType.word()).suggests((ctx, builder) -> class_2172.method_9265(List.of("bounce", "line", "wave", "miside", "explosion", "shake", "blur", "pop", "pulse", "slide", "classic"), (SuggestionsBuilder)builder)).executes(ctx -> {
                 String mode = StringArgumentType.getString((CommandContext)ctx, "mode").toLowerCase(Locale.ROOT);
                 String mapped = switch (mode) {
+                    case "line", "karaoke_line", "sweep" -> "KARAOKE_LINE";
                     case "wave" -> "WAVE_FLOAT";
                     case "miside", "miside_fall" -> "MISIDE_FALL";
+                    case "explosion", "blast", "boom" -> "EXPLOSION";
+                    case "shake", "karaoke_shake", "glitch" -> "KARAOKE_SHAKE";
+                    case "blur", "blur_focus", "focus" -> "BLUR_FOCUS";
                     case "pop" -> "ELASTIC_POP";
                     case "pulse" -> "PULSE_GLOW";
                     case "slide" -> "SLIDE_FADE";
@@ -206,7 +210,7 @@ implements ClientModInitializer {
                 return 1;
             })));
             root.then(ClientCommandManager.literal("nextanim").executes(ctx -> {
-                String[] all = new String[]{"KARAOKE_BOUNCE", "WAVE_FLOAT", "MISIDE_FALL", "ELASTIC_POP", "PULSE_GLOW", "SLIDE_FADE", "CLASSIC"};
+                String[] all = new String[]{"KARAOKE_BOUNCE", "KARAOKE_LINE", "WAVE_FLOAT", "MISIDE_FALL", "EXPLOSION", "KARAOKE_SHAKE", "BLUR_FOCUS", "ELASTIC_POP", "PULSE_GLOW", "SLIDE_FADE", "CLASSIC"};
                 int curIdx = 0;
                 for (int i = 0; i < all.length; ++i) {
                     if (!all[i].equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation)) continue;

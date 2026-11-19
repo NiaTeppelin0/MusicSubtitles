@@ -17,7 +17,23 @@ import net.fabricmc.loader.api.FabricLoader;
 public class HudConfig {
     public static HudConfig INSTANCE = new HudConfig();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("yandexmusichud.json");
+    private static Path cachedConfigPath = null;
+
+    private static Path getConfigPath() {
+        if (cachedConfigPath == null) {
+            try {
+                FabricLoader loader = FabricLoader.getInstance();
+                if (loader != null && loader.getConfigDir() != null) {
+                    cachedConfigPath = loader.getConfigDir().resolve("yandexmusichud.json");
+                }
+            } catch (Throwable ignored) {
+            }
+            if (cachedConfigPath == null) {
+                cachedConfigPath = Path.of("config", "yandexmusichud.json");
+            }
+        }
+        return cachedConfigPath;
+    }
     public boolean enabled = true;
     public String hudStyle = "MINIMAL_DARK";
     public double hudPositionX = 0.98;
@@ -58,6 +74,22 @@ public class HudConfig {
     public String subtitlesAnimation = "KARAOKE_BOUNCE";
     public int subtitlesActiveColor = -10496;
     public String subtitlesFont = "minecraft:default";
+    public float subtitlesShakeSpeed = 0.65f;
+    public float subtitlesShakeAmount = 2.5f;
+    public float subtitlesWordMaxRotation = 9.0f;
+    public int subtitlesWordRotationIntervalMs = 1600;
+    public float subtitlesActiveShakeMultiplier = 2.6f;
+    public boolean subtitlesUnderlineEnabled = true;
+    public int subtitlesUnderlineColor = 0x00E5FF;
+    public float subtitlesUnderlineThickness = 1.5f;
+    public boolean subtitlesGlitchEnabled = true;
+    public int subtitlesGlitchEveryMs = 3500;
+    public int subtitlesGlitchDurationMs = 140;
+    public float subtitlesGlitchStrength = 2.0f;
+    public int subtitlesGlitchColor = 0xFF00FF;
+    public boolean subtitlesChromaEnabled = true;
+    public float subtitlesChromaStrength = 2.0f;
+    public float subtitlesBlurStrength = 1.0f;
     public boolean showIntroSplash = true;
     public String hudSize = "LARGE";
     public boolean showEqualizer = true;
@@ -130,9 +162,10 @@ public class HudConfig {
     }
 
     public static void load() {
-        if (Files.exists(CONFIG_PATH, new LinkOption[0])) {
+        Path cfgPath = HudConfig.getConfigPath();
+        if (Files.exists(cfgPath, new LinkOption[0])) {
             try {
-                String json = Files.readString(CONFIG_PATH);
+                String json = Files.readString(cfgPath);
                 INSTANCE = (HudConfig)GSON.fromJson(json, HudConfig.class);
                 if (INSTANCE == null) {
                     INSTANCE = new HudConfig();
@@ -184,11 +217,44 @@ public class HudConfig {
                 if ("GOOGLE".equalsIgnoreCase(HudConfig.INSTANCE.liveSttEngine) && HudConfig.INSTANCE.googleSpeechApiKey.isBlank()) {
                     HudConfig.INSTANCE.liveSttEngine = "AUTO";
                 }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesShakeSpeed) || HudConfig.INSTANCE.subtitlesShakeSpeed < 0.0f) {
+                    HudConfig.INSTANCE.subtitlesShakeSpeed = 0.65f;
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesShakeAmount) || HudConfig.INSTANCE.subtitlesShakeAmount <= 0.0f) {
+                    HudConfig.INSTANCE.subtitlesShakeAmount = 2.5f;
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesWordMaxRotation) || HudConfig.INSTANCE.subtitlesWordMaxRotation < 0.0f) {
+                    HudConfig.INSTANCE.subtitlesWordMaxRotation = 9.0f;
+                }
+                if (HudConfig.INSTANCE.subtitlesWordRotationIntervalMs <= 0) {
+                    HudConfig.INSTANCE.subtitlesWordRotationIntervalMs = 1600;
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesActiveShakeMultiplier) || HudConfig.INSTANCE.subtitlesActiveShakeMultiplier <= 0.0f) {
+                    HudConfig.INSTANCE.subtitlesActiveShakeMultiplier = 2.6f;
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesUnderlineThickness) || HudConfig.INSTANCE.subtitlesUnderlineThickness <= 0.0f) {
+                    HudConfig.INSTANCE.subtitlesUnderlineThickness = 1.5f;
+                }
+                if (HudConfig.INSTANCE.subtitlesGlitchEveryMs <= 0) {
+                    HudConfig.INSTANCE.subtitlesGlitchEveryMs = 3500;
+                }
+                if (HudConfig.INSTANCE.subtitlesGlitchDurationMs <= 0) {
+                    HudConfig.INSTANCE.subtitlesGlitchDurationMs = 140;
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesGlitchStrength) || HudConfig.INSTANCE.subtitlesGlitchStrength <= 0.0f) {
+                    HudConfig.INSTANCE.subtitlesGlitchStrength = 2.0f;
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesChromaStrength) || HudConfig.INSTANCE.subtitlesChromaStrength <= 0.0f) {
+                    HudConfig.INSTANCE.subtitlesChromaStrength = 2.0f;
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesBlurStrength) || HudConfig.INSTANCE.subtitlesBlurStrength <= 0.0f) {
+                    HudConfig.INSTANCE.subtitlesBlurStrength = 1.0f;
+                }
             }
             catch (Exception e) {
                 try {
-                    Path backupPath = CONFIG_PATH.resolveSibling("yandexmusichud.json.broken-" + System.currentTimeMillis());
-                    Files.copy(CONFIG_PATH, backupPath, StandardCopyOption.REPLACE_EXISTING);
+                    Path backupPath = cfgPath.resolveSibling("yandexmusichud.json.broken-" + System.currentTimeMillis());
+                    Files.copy(cfgPath, backupPath, StandardCopyOption.REPLACE_EXISTING);
                 }
                 catch (Exception ignored) {
                 }
@@ -203,14 +269,15 @@ public class HudConfig {
             if (INSTANCE != null && INSTANCE.yandexMusicToken != null) {
                 INSTANCE.yandexMusicToken = com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(INSTANCE.yandexMusicToken);
             }
-            Files.createDirectories(CONFIG_PATH.getParent(), new FileAttribute[0]);
-            Path tmpPath = CONFIG_PATH.resolveSibling("yandexmusichud.json.tmp");
+            Path cfgPath = HudConfig.getConfigPath();
+            Files.createDirectories(cfgPath.getParent(), new FileAttribute[0]);
+            Path tmpPath = cfgPath.resolveSibling("yandexmusichud.json.tmp");
             Files.writeString(tmpPath, (CharSequence)GSON.toJson((Object)INSTANCE), new OpenOption[0]);
             try {
-                Files.move(tmpPath, CONFIG_PATH, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                Files.move(tmpPath, cfgPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             }
             catch (Exception moveEx) {
-                Files.move(tmpPath, CONFIG_PATH, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmpPath, cfgPath, StandardCopyOption.REPLACE_EXISTING);
             }
         }
         catch (IOException iOException) {

@@ -15,6 +15,8 @@ public class SubtitleBubble {
     public boolean isSurfaceAttached = false;
     public boolean isFastPaced = false;
     public boolean isLiveCaption = false;
+    public boolean followPlayer = false;
+    public float followVerticalOffset = 0.0f;
     public long liveDurationMs = 3500L;
     public float[] charGroundTargetY = null;
     public CharPhysics[] charPhysics = null;
@@ -54,6 +56,25 @@ public class SubtitleBubble {
             this.fadeOutStartSystemTimeMs = nowMs;
             this.fadeOutDurationMs = 320L;
         }
+    }
+
+    public void startFadeOutKaraoke(long nowMs) {
+        if (this.fadeOutStartSystemTimeMs < 0L) {
+            this.fadeOutStartSystemTimeMs = nowMs;
+            this.fadeOutDurationMs = 240L;
+        }
+    }
+
+    public void startFadeOutExplosion(long nowMs) {
+        if (this.fadeOutStartSystemTimeMs < 0L) {
+            this.fadeOutStartSystemTimeMs = nowMs;
+            this.fadeOutDurationMs = 920L;
+        }
+    }
+
+    public boolean isExplosionAnim() {
+        String anim = HudConfig.INSTANCE.subtitlesAnimation;
+        return "EXPLOSION".equalsIgnoreCase(anim) || (this.line != null && this.line.rawText != null && (this.line.rawText.contains("<anim:explosion>") || this.line.rawText.contains("<anim:blast>") || this.line.rawText.contains("<anim:boom>")));
     }
 
     public SubtitleBubble(LyricLine line, float screenX, float screenY) {
@@ -129,6 +150,32 @@ public class SubtitleBubble {
                 }
                 return 1.0f;
             }
+            case "EXPLOSION": {
+                if (age < 180L) {
+                    float t = (float)age / 180.0f;
+                    return 0.78f + 0.22f * SubtitleBubble.easeOutBack(t);
+                }
+                return 1.0f;
+            }
+            case "KARAOKE_LINE": {
+                if (age < 180L) {
+                    return 0.94f + 0.06f * SubtitleBubble.easeOutCubic((float)age / 180.0f);
+                }
+                return 1.0f;
+            }
+            case "KARAOKE_SHAKE": {
+                if (age < 200L) {
+                    float t = (float)age / 200.0f;
+                    return 0.86f + 0.14f * SubtitleBubble.easeOutBack(t);
+                }
+                return 1.0f;
+            }
+            case "BLUR_FOCUS": {
+                if (age < 380L) {
+                    return 0.92f + 0.08f * SubtitleBubble.easeOutCubic((float)age / 380.0f);
+                }
+                return 1.0f;
+            }
         }
         if (age < 320L) {
             float t = (float)age / 320.0f;
@@ -193,7 +240,7 @@ public class SubtitleBubble {
             return 0.0f;
         }
         boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (this.line != null && this.line.rawText != null && this.line.rawText.contains("<anim:miside>"));
-        if (isMiside) {
+        if (isMiside || this.isExplosionAnim()) {
             return 0.0f;
         }
         if (this.fadeOutStartSystemTimeMs > 0L) {
@@ -231,10 +278,20 @@ public class SubtitleBubble {
             }
             return sysAlpha;
         }
+        boolean isExplosion = this.isExplosionAnim();
         if (this.fadeOutStartSystemTimeMs > 0L) {
             long fadeElapsed = currentTimeMs - this.fadeOutStartSystemTimeMs;
             if (fadeElapsed >= this.fadeOutDurationMs) {
                 return 0.0f;
+            }
+            if (isExplosion) {
+                float rawFrac = (float)fadeElapsed / (float)Math.max(1L, this.fadeOutDurationMs);
+                if (rawFrac <= 0.35f) {
+                    return sysAlpha;
+                }
+                float progress = (rawFrac - 0.35f) / 0.65f;
+                float fadeProgress = 1.0f - progress * progress * (3.0f - 2.0f * progress);
+                return sysAlpha * Math.max(0.0f, Math.min(1.0f, fadeProgress));
             }
             float progress = (float)fadeElapsed / (float)this.fadeOutDurationMs;
             float fadeProgress = 1.0f - progress * progress * (3.0f - 2.0f * progress);
@@ -253,6 +310,19 @@ public class SubtitleBubble {
         }
         if (this.line != null && trackPosMs > this.line.endMs) {
             long overtime = trackPosMs - this.line.endMs;
+            if (isExplosion) {
+                long holdDur = 300L;
+                long fadeOutDur = 920L;
+                if (overtime < holdDur) {
+                    return sysAlpha;
+                }
+                if (overtime >= fadeOutDur) {
+                    return 0.0f;
+                }
+                float progress = (float)(overtime - holdDur) / (float)(fadeOutDur - holdDur);
+                float fade = 1.0f - progress * progress * (3.0f - 2.0f * progress);
+                return sysAlpha * Math.max(0.0f, Math.min(1.0f, fade));
+            }
             if (isMiside) {
                 if (this.charPhysics != null) {
                     for (CharPhysics cp : this.charPhysics) {
@@ -301,7 +371,8 @@ public class SubtitleBubble {
         if (isMiside && this.lastInteractionTimeMs > 0L && (currentTimeMs - this.lastInteractionTimeMs) < 4500L) {
             return false;
         }
-        long expireBuffer = isMiside ? 6500L : (this.isFastPaced ? 250L : 950L);
+        boolean isExplosion = this.isExplosionAnim();
+        long expireBuffer = isMiside ? 6500L : (isExplosion ? 1050L : (this.isFastPaced ? 250L : 950L));
         if (this.line != null && trackPosMs > this.line.endMs + expireBuffer) {
             return true;
         }

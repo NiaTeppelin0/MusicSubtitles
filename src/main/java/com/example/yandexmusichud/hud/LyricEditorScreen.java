@@ -652,8 +652,10 @@ public class LyricEditorScreen extends class_437 {
         if (effective == null) effective = "WORLD_3D";
         return switch (effective.toUpperCase(Locale.ROOT)) {
             case "WORLD_3D" -> "3D мир";
+            case "WORLD_FOLLOW" -> "За игроком";
             case "WORLD_BLOCK", "WORLD_SURFACE" -> "3D блоки";
             case "HUD_BOTTOM" -> "Снизу 2D";
+            case "KARAOKE" -> "Караоке";
             case "SCREEN_RANDOM" -> "Случайно 2D";
             case "CHAT" -> "В чате";
             default -> "3D мир";
@@ -664,9 +666,11 @@ public class LyricEditorScreen extends class_437 {
         String effective = "DEFAULT".equalsIgnoreCase(this.customMode) ? HudConfig.INSTANCE.subtitlesMode : this.customMode;
         if (effective == null) effective = "WORLD_3D";
         this.customMode = switch (effective.toUpperCase(Locale.ROOT)) {
-            case "WORLD_3D" -> "WORLD_BLOCK";
+            case "WORLD_3D" -> "WORLD_FOLLOW";
+            case "WORLD_FOLLOW" -> "WORLD_BLOCK";
             case "WORLD_BLOCK", "WORLD_SURFACE" -> "HUD_BOTTOM";
-            case "HUD_BOTTOM" -> "SCREEN_RANDOM";
+            case "HUD_BOTTOM" -> "KARAOKE";
+            case "KARAOKE" -> "SCREEN_RANDOM";
             case "SCREEN_RANDOM" -> "CHAT";
             case "CHAT" -> "WORLD_3D";
             default -> "WORLD_3D";

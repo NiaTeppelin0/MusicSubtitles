@@ -174,6 +174,10 @@ public class MusicControlKeybinds {
             String curMode = HudConfig.INSTANCE.subtitlesMode != null ? HudConfig.INSTANCE.subtitlesMode : "WORLD_3D";
             switch (curMode) {
                 case "WORLD_3D": {
+                    HudConfig.INSTANCE.subtitlesMode = "WORLD_FOLLOW";
+                    break;
+                }
+                case "WORLD_FOLLOW": {
                     HudConfig.INSTANCE.subtitlesMode = "WORLD_BLOCK";
                     break;
                 }
@@ -183,6 +187,10 @@ public class MusicControlKeybinds {
                     break;
                 }
                 case "HUD_BOTTOM": {
+                    HudConfig.INSTANCE.subtitlesMode = "KARAOKE";
+                    break;
+                }
+                case "KARAOKE": {
                     HudConfig.INSTANCE.subtitlesMode = "SCREEN_RANDOM";
                     break;
                 }
@@ -209,8 +217,10 @@ public class MusicControlKeybinds {
                 String safeMode = HudConfig.INSTANCE.subtitlesMode != null ? HudConfig.INSTANCE.subtitlesMode : "";
                 modeName = switch (safeMode) {
                     case "WORLD_3D" -> "\u00a7a3D \u0432 \u043c\u0438\u0440\u0435";
+                    case "WORLD_FOLLOW" -> "\u00a7b3D \u0437\u0430 \u0438\u0433\u0440\u043e\u043a\u043e\u043c";
                     case "WORLD_BLOCK", "WORLD_SURFACE" -> "\u00a7b3D \u043d\u0430 \u0431\u043b\u043e\u043a\u0430\u0445";
                     case "HUD_BOTTOM" -> "\u00a7e2D \u0441\u043d\u0438\u0437\u0443";
+                    case "KARAOKE" -> "\u00a7d\u041a\u0430\u0440\u0430\u043e\u043a\u0435 2 \u0441\u0442\u0440.";
                     case "CHAT" -> "\u00a7b\u0412 \u0447\u0430\u0442\u0435";
                     default -> "\u00a7d2D \u0441\u043b\u0443\u0447\u0430\u0439\u043d\u043e";
                 };
