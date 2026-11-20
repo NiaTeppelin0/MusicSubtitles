@@ -1,5 +1,6 @@
 package com.example.yandexmusichud.hud;
 
+import com.example.yandexmusichud.config.HudConfig;
 import net.minecraft.class_10799;
 import net.minecraft.class_11909;
 import net.minecraft.class_2561;
@@ -23,6 +24,9 @@ extends class_339 {
     private float clickY = -1.0f;
     private class_2960 iconTexture = null;
     private int iconSize = 0;
+    private boolean flatStyle = false;
+    private boolean swatchStyle = false;
+    private boolean alignLeft = false;
 
     public ModernButtonWidget(int x, int y, int width, int height, class_2561 message, PressAction onPress) {
         super(x, y, width, height, message);
@@ -43,6 +47,28 @@ extends class_339 {
     public ModernButtonWidget setCustomBgColor(int argb) {
         this.customBgColor = argb;
         return this;
+    }
+
+    public ModernButtonWidget setFlatStyle(boolean flat) {
+        this.flatStyle = flat;
+        return this;
+    }
+
+    public ModernButtonWidget setSwatchStyle(boolean swatch) {
+        this.swatchStyle = swatch;
+        return this;
+    }
+
+    public ModernButtonWidget setAlignLeft(boolean alignLeft) {
+        this.alignLeft = alignLeft;
+        return this;
+    }
+
+    public static int tameCleanAccentBg(int argb) {
+        int r = Math.max(0, Math.min(255, Math.round(20.0f + (float)((argb >> 16 & 0xFF) - 20) * 0.24f)));
+        int g = Math.max(0, Math.min(255, Math.round(26.0f + (float)((argb >> 8 & 0xFF) - 26) * 0.24f)));
+        int b = Math.max(0, Math.min(255, Math.round(38.0f + (float)((argb & 0xFF) - 38) * 0.24f)));
+        return 0xE8000000 | (r << 16) | (g << 8) | b;
     }
 
     public boolean method_25402(class_11909 click, boolean bl) {
@@ -68,6 +94,10 @@ extends class_339 {
         boolean isTargetHovered = this.method_49606() && this.field_22763;
         float target = isTargetHovered ? 1.0f : 0.0f;
         this.hoverProgress += (target - this.hoverProgress) * Math.min(1.0f, dt * 14.0f);
+        if (HudConfig.INSTANCE.cleanSettingsUi) {
+            this.renderCleanWidget(context, textRenderer, dt);
+            return;
+        }
         long timeSinceClick = now - this.lastClickTime;
         float pressCompression = 0.0f;
         if (timeSinceClick < 160L) {
@@ -261,6 +291,156 @@ extends class_339 {
             context.method_27534(textRenderer, this.method_25369(), this.method_46426() + this.method_25368() / 2, this.method_46427() + (this.method_25364() - 8) / 2, textColor);
         }
         context.method_51448().popMatrix();
+    }
+
+    private void renderCleanWidget(class_332 context, class_327 textRenderer, float dt) {
+        int r = 5;
+        int bx = this.method_46426();
+        int by = this.method_46427();
+        int bw = this.method_25368();
+        int bh = this.method_25364();
+        String rawMsg = this.method_25369() != null ? this.method_25369().getString() : "";
+        boolean hasOnToken = rawMsg.contains("§aВКЛ") || rawMsg.contains("ВКЛ") || rawMsg.contains("§a●");
+        boolean hasOffToken = rawMsg.contains("§cВЫКЛ") || rawMsg.contains("§7ВЫКЛ") || rawMsg.contains("ВЫКЛ") || rawMsg.contains("§c○");
+        boolean isPillToggle = !this.flatStyle && !this.swatchStyle && (hasOnToken || hasOffToken) && rawMsg.contains(":") && !rawMsg.contains("▼") && !rawMsg.contains("▲") && bw >= 68 && bh >= 16;
+
+        if (this.flatStyle) {
+            int idleBg = !this.field_22763 ? 0x00000000 : (this.isPrimary ? 0xB816253A : 0x00000000);
+            int hovBg = !this.field_22763 ? 0x00000000 : (this.isPrimary ? 0xD01C2E48 : 0x881A2334);
+            int bg = ModernButtonWidget.lerpColor(idleBg, hovBg, this.hoverProgress);
+            if ((bg >>> 24) > 2) {
+                MusicHudRenderer.renderRoundedRect(context, bx, by, bw, bh, 5, bg);
+            }
+            if (this.isPrimary) {
+                int barH = Math.max(8, bh - 8);
+                MusicHudRenderer.renderRoundedRect(context, bx + 2, by + (bh - barH) / 2, 2, barH, 1, 0xFF38BDF8);
+            }
+            int txtColor = !this.field_22763 ? 0xFF64748B : (this.isPrimary ? 0xFFF8FAFC : ModernButtonWidget.lerpColor(0xFF94A3B8, 0xFFF1F5F9, this.hoverProgress));
+            this.drawCleanTextOrIcon(context, textRenderer, bx, by, bw, bh, rawMsg, txtColor);
+            return;
+        }
+
+        if (this.swatchStyle) {
+            int swatchRgb = this.customBgColor & 0xFFFFFF;
+            MusicHudRenderer.renderRoundedRect(context, bx, by, bw, bh, 4, 0xFF000000 | swatchRgb);
+            int bdr = this.hoverProgress > 0.2f ? 0xDDFFFFFF : 0x6694A3B8;
+            MusicHudRenderer.renderRoundedBorder(context, bx, by, bw, bh, 4, bdr, bdr);
+            if (!rawMsg.isEmpty()) {
+                context.method_27534(textRenderer, this.method_25369(), bx + bw / 2, by + (bh - 8) / 2, -1);
+            }
+            return;
+        }
+
+        if (isPillToggle) {
+            float targetToggle = hasOnToken ? 1.0f : 0.0f;
+            if (this.toggleAnim < 0.0f) {
+                this.toggleAnim = targetToggle;
+            } else {
+                this.toggleAnim += (targetToggle - this.toggleAnim) * Math.min(1.0f, dt * 18.0f);
+            }
+            int bg = ModernButtonWidget.lerpColor(0xE6141A26, 0xF21C2434, this.hoverProgress);
+            MusicHudRenderer.renderRoundedRect(context, bx, by, bw, bh, r, bg);
+            if (bw > 16 && bh >= 16) {
+                context.method_25294(bx + 4, by + 1, bx + bw - 4, by + 2, 0x10FFFFFF);
+            }
+            int borderCol = ModernButtonWidget.lerpColor(0x3A334155, 0x8838BDF8, this.hoverProgress);
+            MusicHudRenderer.renderRoundedBorder(context, bx, by, bw, bh, r, borderCol, borderCol);
+
+            int pillW = 24;
+            int pillH = 12;
+            int pillX = bx + bw - pillW - 5;
+            int pillY = by + (bh - pillH) / 2;
+            int pillTrackBg = ModernButtonWidget.lerpColor(0xFF283244, 0xFF10B981, this.toggleAnim);
+            int pillTrackBorder = ModernButtonWidget.lerpColor(0x55475569, 0x9934D399, this.toggleAnim);
+            MusicHudRenderer.renderRoundedRect(context, pillX, pillY, pillW, pillH, 6, pillTrackBg);
+            MusicHudRenderer.renderRoundedBorder(context, pillX, pillY, pillW, pillH, 6, pillTrackBorder, pillTrackBorder);
+
+            int knobSize = 8;
+            int knobX = pillX + 2 + Math.round(this.toggleAnim * (float)(pillW - knobSize - 4));
+            int knobY = pillY + 2;
+            MusicHudRenderer.renderRoundedRect(context, knobX, knobY, knobSize, knobSize, 4, 0xFFFFFFFF);
+
+            int colonIdx = rawMsg.lastIndexOf(':');
+            String cleanLabel = colonIdx > 0 ? rawMsg.substring(0, colonIdx).trim() : rawMsg;
+            int maxLabelW = Math.max(16, pillX - (bx + 8) - 4);
+            if (textRenderer.method_1727(cleanLabel) > maxLabelW) {
+                cleanLabel = textRenderer.method_27523(cleanLabel, Math.max(8, maxLabelW - 6)) + "…";
+            }
+            int baseTextCol = ModernButtonWidget.lerpColor(0xFFCBD5E1, 0xFFF1F5F9, this.toggleAnim);
+            int finalTextCol = ModernButtonWidget.lerpColor(baseTextCol, 0xFFFFFFFF, this.hoverProgress);
+            context.method_51433(textRenderer, cleanLabel, bx + 8, by + (bh - 8) / 2, finalTextCol, false);
+            return;
+        }
+
+        int normalBg;
+        int hoverBg;
+        int baseBorder = 0x44334155;
+        int hoverBorder = 0x9938BDF8;
+        if (!this.field_22763) {
+            normalBg = 0x880B0F17;
+            hoverBg = 0x880B0F17;
+            baseBorder = 0x26334155;
+            hoverBorder = 0x26334155;
+        } else if (this.customBgColor != 0) {
+            normalBg = ModernButtonWidget.tameCleanAccentBg(this.customBgColor);
+            int hr = Math.min(255, (normalBg >> 16 & 0xFF) + 14);
+            int hg = Math.min(255, (normalBg >> 8 & 0xFF) + 14);
+            int hb = Math.min(255, (normalBg & 0xFF) + 14);
+            hoverBg = 0xF2000000 | (hr << 16) | (hg << 8) | hb;
+            int accentRgb = this.customBgColor & 0xFFFFFF;
+            baseBorder = 0x66000000 | accentRgb;
+            hoverBorder = 0xAA000000 | accentRgb;
+        } else if (this.isPrimary) {
+            normalBg = 0xEE172B44;
+            hoverBg = 0xF51E3756;
+            baseBorder = 0xAA38BDF8;
+            hoverBorder = 0xEE7DD3FC;
+        } else {
+            normalBg = 0xE6141A26;
+            hoverBg = 0xF21D273A;
+        }
+        int bg = ModernButtonWidget.lerpColor(normalBg, hoverBg, this.hoverProgress);
+        MusicHudRenderer.renderRoundedRect(context, bx, by, bw, bh, r, bg);
+        if (this.field_22763 && bw > 14 && bh >= 14) {
+            context.method_25294(bx + 4, by + 1, bx + bw - 4, by + 2, 0x12FFFFFF);
+        }
+        int borderCol = ModernButtonWidget.lerpColor(baseBorder, hoverBorder, this.hoverProgress);
+        MusicHudRenderer.renderRoundedBorder(context, bx, by, bw, bh, r, borderCol, borderCol);
+
+        int normalText = !this.field_22763 ? 0xFF64748B : (this.isPrimary ? 0xFFFFFFFF : 0xFFE2E8F0);
+        int hoverText = !this.field_22763 ? 0xFF64748B : 0xFFFFFFFF;
+        int textColor = ModernButtonWidget.lerpColor(normalText, hoverText, this.hoverProgress);
+        this.drawCleanTextOrIcon(context, textRenderer, bx, by, bw, bh, rawMsg, textColor);
+    }
+
+    private void drawCleanTextOrIcon(class_332 context, class_327 textRenderer, int bx, int by, int bw, int bh, String rawMsg, int textColor) {
+        if (this.iconTexture != null && this.iconSize > 0) {
+            int ix = bx + (bw - this.iconSize) / 2;
+            int iy = by + (bh - this.iconSize) / 2;
+            try {
+                int iconAlpha = !this.field_22763 ? 0x88 : 0xFF;
+                context.method_25291(class_10799.field_56883, this.iconTexture, ix, iy, 0.0f, 0.0f, this.iconSize, this.iconSize, this.iconSize, this.iconSize, iconAlpha << 24 | 0xFFFFFF);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        int textY = by + (bh - 8) / 2;
+        if (this.alignLeft) {
+            int maxW = Math.max(12, bw - 14);
+            String drawStr = rawMsg;
+            if (textRenderer.method_1727(drawStr) > maxW) {
+                drawStr = textRenderer.method_27523(drawStr, Math.max(8, maxW - 6)) + "…";
+            }
+            context.method_51433(textRenderer, drawStr, bx + 10, textY, textColor, false);
+        } else {
+            int maxW = Math.max(12, bw - 8);
+            if (textRenderer.method_27525(this.method_25369()) > maxW) {
+                String trimmed = textRenderer.method_27523(rawMsg, Math.max(8, maxW - 6)) + "…";
+                context.method_27534(textRenderer, (class_2561)class_2561.method_43470(trimmed), bx + bw / 2, textY, textColor);
+            } else {
+                context.method_27534(textRenderer, this.method_25369(), bx + bw / 2, textY, textColor);
+            }
+        }
     }
 
     private static float easeOutCubic(float t) {

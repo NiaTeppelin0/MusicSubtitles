@@ -1,5 +1,6 @@
 package com.example.yandexmusichud.hud;
 
+import com.example.yandexmusichud.config.HudConfig;
 import com.example.yandexmusichud.hud.MusicHudRenderer;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -95,6 +96,10 @@ extends class_357 {
         int sw = this.method_25368();
         int sh = this.method_25364();
         int r = 5;
+        if (HudConfig.INSTANCE.cleanSettingsUi) {
+            this.renderCleanSlider(context, textRenderer, sx, sy, sw, sh, r, activeOrHovered);
+            return;
+        }
         if (this.hoverProgress > 0.04f) {
             int haloAlpha = (int)(this.hoverProgress * 30.0f);
             MusicHudRenderer.renderRoundedRect(context, sx - 1, sy - 1, sw + 2, sh + 2, r + 1, haloAlpha << 24 | 0x38BDF8);
@@ -172,6 +177,77 @@ extends class_357 {
                 MusicHudRenderer.renderRoundedBorder(context, bubbleX, bubbleY, bubbleW, bubbleH, 4, (int)(this.hoverProgress * 200.0f) << 24 | 0x38BDF8, (int)(this.hoverProgress * 120.0f) << 24 | 0x334155);
                 context.method_27534(textRenderer, this.cachedValComponent, bubbleX + bubbleW / 2, bubbleY + 2, bAlpha << 24 | 0xFFFFFF);
             }
+        }
+    }
+
+    private void renderCleanSlider(class_332 context, class_327 textRenderer, int sx, int sy, int sw, int sh, int r, boolean activeOrHovered) {
+        int cardBg = ModernSliderWidget.lerpColor(0xE6141A26, 0xF21C2434, this.hoverProgress);
+        MusicHudRenderer.renderRoundedRect(context, sx, sy, sw, sh, r, cardBg);
+        if (sw > 14 && sh >= 16) {
+            context.method_25294(sx + 4, sy + 1, sx + sw - 4, sy + 2, 0x10FFFFFF);
+        }
+        int borderCol = ModernSliderWidget.lerpColor(0x40334155, 0x9938BDF8, this.hoverProgress);
+        MusicHudRenderer.renderRoundedBorder(context, sx, sy, sw, sh, r, borderCol, borderCol);
+
+        String valText = this.getFormattedValText();
+        if (sh >= 22) {
+            int trackPad = 7;
+            int trackW = Math.max(8, sw - trackPad * 2);
+            int trackH = 3;
+            int trackX = sx + trackPad;
+            int trackY = sy + sh - 7;
+            MusicHudRenderer.renderRoundedRect(context, trackX, trackY, trackW, trackH, 1, 0xFF253042);
+
+            int filledWidth = (int)Math.round((double)trackW * this.field_22753);
+            int fillCol = ModernSliderWidget.lerpColor(0xFF0EA5E9, 0xFF38BDF8, this.hoverProgress);
+            if (filledWidth > 0) {
+                MusicHudRenderer.renderRoundedRect(context, trackX, trackY, filledWidth, trackH, 1, fillCol);
+            }
+            int knobX = trackX + filledWidth;
+            int knobY = trackY + 1;
+            int knobCol = ModernSliderWidget.lerpColor(0xFFE2E8F0, 0xFFFFFFFF, this.hoverProgress);
+            MusicHudRenderer.renderRoundedRect(context, knobX - 3, knobY - 3, 7, 7, 3, knobCol);
+            MusicHudRenderer.renderRoundedBorder(context, knobX - 3, knobY - 3, 7, 7, 3, 0xAA38BDF8, 0xAA38BDF8);
+
+            int textY = sy + 4;
+            this.drawCleanSliderText(context, textRenderer, sx, sw, textY, valText, activeOrHovered);
+        } else {
+            int trackPad = 6;
+            int trackW = Math.max(8, sw - trackPad * 2);
+            int trackH = 2;
+            int trackX = sx + trackPad;
+            int trackY = sy + sh - 3;
+            MusicHudRenderer.renderRoundedRect(context, trackX, trackY, trackW, trackH, 1, 0xFF253042);
+
+            int filledWidth = (int)Math.round((double)trackW * this.field_22753);
+            int fillCol = ModernSliderWidget.lerpColor(0xFF0EA5E9, 0xFF38BDF8, this.hoverProgress);
+            if (filledWidth > 0) {
+                MusicHudRenderer.renderRoundedRect(context, trackX, trackY, filledWidth, trackH, 1, fillCol);
+            }
+            int knobX = trackX + filledWidth;
+            int knobCol = ModernSliderWidget.lerpColor(0xFFE2E8F0, 0xFFFFFFFF, this.hoverProgress);
+            MusicHudRenderer.renderRoundedRect(context, knobX - 2, trackY - 1, 4, 4, 2, knobCol);
+
+            int textY = sy + Math.max(2, (sh - 10) / 2);
+            this.drawCleanSliderText(context, textRenderer, sx, sw, textY, valText, activeOrHovered);
+        }
+    }
+
+    private void drawCleanSliderText(class_332 context, class_327 textRenderer, int sx, int sw, int textY, String valText, boolean activeOrHovered) {
+        if (!this.cleanLabel.isEmpty() && sw >= 64) {
+            int valW = textRenderer.method_1727(valText);
+            int maxLblW = Math.max(16, sw - valW - 18);
+            if (maxLblW != this.cachedMaxLblW) {
+                this.cachedMaxLblW = maxLblW;
+                this.cachedDrawLbl = textRenderer.method_1727(this.cleanLabel) > maxLblW ? textRenderer.method_27523(this.cleanLabel, Math.max(8, maxLblW - 6)) + "…" : this.cleanLabel;
+            }
+            int lblColor = activeOrHovered ? 0xFFF8FAFC : 0xFFCBD5E1;
+            int valColor = activeOrHovered ? 0xFF38BDF8 : 0xFF7DD3FC;
+            context.method_51433(textRenderer, this.cachedDrawLbl, sx + 7, textY, lblColor, false);
+            context.method_51433(textRenderer, valText, sx + sw - valW - 7, textY, valColor, false);
+        } else {
+            int textColor = activeOrHovered ? 0xFFFFFFFF : 0xFFCBD5E1;
+            context.method_27534(textRenderer, this.method_25369(), sx + sw / 2, textY, textColor);
         }
     }
 

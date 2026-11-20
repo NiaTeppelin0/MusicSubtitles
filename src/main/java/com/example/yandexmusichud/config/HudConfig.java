@@ -39,6 +39,7 @@ public class HudConfig {
     public double hudPositionX = 0.98;
     public double hudPositionY = 0.02;
     public int configDockSide = 0;
+    public boolean cleanSettingsUi = true;
     public int configBackgroundColor = 0x0A0D14;
     public String anchor = "TOP_RIGHT";
     public float hudScale = 1.0f;

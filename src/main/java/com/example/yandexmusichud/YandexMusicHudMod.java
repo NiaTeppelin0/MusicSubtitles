@@ -140,6 +140,12 @@ implements ClientModInitializer {
                 ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §fРежим §d«По 1 слову» §fдля всех субтитров: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§cВЫКЛ")));
                 return 1;
             }));
+            root.then(ClientCommandManager.literal("ui").executes(ctx -> {
+                HudConfig.INSTANCE.cleanSettingsUi = !HudConfig.INSTANCE.cleanSettingsUi;
+                HudConfig.save();
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §fИнтерфейс настроек: " + (HudConfig.INSTANCE.cleanSettingsUi ? "§bНовый (Аккуратный)" : "§eКлассический")));
+                return 1;
+            }));
             root.then(ClientCommandManager.literal("diag").executes(ctx -> {
                 class_310 mc = class_310.method_1551();
                 mc.execute(() -> mc.method_1507((class_437)new SystemDiagnosticsScreen(mc.field_1755, new KeybindSetupScreen(mc.field_1755))));
