@@ -100,6 +100,8 @@ public class LyricsManager {
     private LyricLine cachedOneWordParentLine = null;
     private List<LyricLine> cachedOneWordChunks = new ArrayList<LyricLine>();
     private LyricLine lastSpawnedOneWordChunk = null;
+    private LyricLine cachedKaraokePreviewSource = null;
+    private LyricLine cachedKaraokePreviewChunk = null;
     private final AtomicLong currentFetchId = new AtomicLong(0L);
     private volatile String activeFetchTrackKey = null;
     private volatile long lastFetchedDurationMs = 0L;
@@ -386,6 +388,20 @@ public class LyricsManager {
         return null;
     }
 
+    private LyricLine getFirstOneWordChunkCached(LyricLine sourceLine) {
+        if (sourceLine == null) {
+            return null;
+        }
+        if (sourceLine == this.cachedKaraokePreviewSource && this.cachedKaraokePreviewChunk != null) {
+            return this.cachedKaraokePreviewChunk;
+        }
+        List<LyricLine> nextChunks = this.splitLineIntoChunks(sourceLine, 1);
+        LyricLine result = nextChunks.isEmpty() ? sourceLine : nextChunks.get(0);
+        this.cachedKaraokePreviewSource = sourceLine;
+        this.cachedKaraokePreviewChunk = result;
+        return result;
+    }
+
     public LyricLine getNextLineForKaraoke(TrackState state, long currentPosMs, LyricLine activeLine) {
         if (state == null || !state.isActive() || this.isCurrentTrackDisabled()) {
             return null;
@@ -438,8 +454,7 @@ public class LyricsManager {
                             return null;
                         }
                         if (oneWord) {
-                            List<LyricLine> nextChunks = this.splitLineIntoChunks(next, 1);
-                            return nextChunks.isEmpty() ? next : nextChunks.get(0);
+                            return this.getFirstOneWordChunkCached(next);
                         }
                         return next;
                     }
@@ -451,8 +466,7 @@ public class LyricsManager {
             LyricLine line = lines.get(i);
             if (line != null && line.text != null && !line.text.isBlank() && line.startMs > currentPosMs && line.startMs - currentPosMs <= 8000L) {
                 if (oneWord) {
-                    List<LyricLine> nextChunks = this.splitLineIntoChunks(line, 1);
-                    return nextChunks.isEmpty() ? line : nextChunks.get(0);
+                    return this.getFirstOneWordChunkCached(line);
                 }
                 return line;
             }
@@ -505,6 +519,8 @@ public class LyricsManager {
             this.cachedOneWordParentLine = null;
             this.cachedOneWordChunks.clear();
             this.lastSpawnedOneWordChunk = null;
+            this.cachedKaraokePreviewSource = null;
+            this.cachedKaraokePreviewChunk = null;
             this.activeBubbles.removeIf(b -> !b.isLiveCaption);
             this.acousticMismatchStrikes.set(0);
             this.lastAcousticCheckTime = System.currentTimeMillis();
@@ -579,6 +595,8 @@ public class LyricsManager {
             this.cachedOneWordParentLine = null;
             this.cachedOneWordChunks.clear();
             this.lastSpawnedOneWordChunk = null;
+            this.cachedKaraokePreviewSource = null;
+            this.cachedKaraokePreviewChunk = null;
             return;
         }
         if (this.lastSpawnedLine != null && currentPosMs < this.lastSpawnedLine.startMs - 400L) {
@@ -669,6 +687,8 @@ public class LyricsManager {
             this.cachedOneWordParentLine = null;
             this.cachedOneWordChunks.clear();
             this.lastSpawnedOneWordChunk = null;
+            this.cachedKaraokePreviewSource = null;
+            this.cachedKaraokePreviewChunk = null;
             return;
         }
         if (activeLine != this.cachedOneWordParentLine) {
@@ -969,11 +989,7 @@ public class LyricsManager {
                     b.startFadeOutFast(now);
                 }
             } else if (isKaraokeMode) {
-                if (newBubble.isFastPaced || HudConfig.INSTANCE.subtitlesOneWordMode) {
-                    b.startFadeOutWord(now);
-                } else {
-                    b.startFadeOutKaraoke(now);
-                }
+                b.startFadeOutKaraoke(now);
             } else {
                 if (isBubbleMiside || b.worldPos != null || isRandomMode) {
                     b.startFadeOut(now);
@@ -1110,23 +1126,13 @@ public class LyricsManager {
     }
 
     private void spawn2DBottomLiveBubble(LyricLine line, int screenWidth, int screenHeight, boolean isFastPaced, long dur) {
-        class_310 mc = class_310.method_1551();
-        class_327 textRenderer = mc.field_1772;
-        int maxAllowedWidth = LyricLine.getMaxAllowedWidth2D(screenWidth);
-        String defaultFont = HudConfig.INSTANCE.subtitlesFont;
-        List<LyricLine.SubLine> subLines = line.getSubLines(textRenderer, maxAllowedWidth, defaultFont);
-        int maxWidth = 0;
-        for (LyricLine.SubLine sl : subLines) {
-            if (sl.width() <= maxWidth) continue;
-            maxWidth = sl.width();
-        }
-        int lineHeight = 9 + 3;
-        int totalHeight = (subLines.size() - 1) * lineHeight + 9;
         double posX = HudConfig.INSTANCE.sub2DPositionX;
         double posY = HudConfig.INSTANCE.sub2DPositionY;
-        float x = (float)((double)screenWidth * posX) - (float)maxWidth * 0.5f;
-        float y = (float)((double)screenHeight * posY) - (float)totalHeight * 0.5f;
+        float x = (float)((double)screenWidth * posX);
+        float y = (float)((double)screenHeight * posY);
         SubtitleBubble bubble = new SubtitleBubble(line, x, y, isFastPaced);
+        bubble.centered2D = true;
+        bubble.isKaraokeSlot = "KARAOKE".equalsIgnoreCase(this.resolveEffectiveMode(this.lastKnownState));
         bubble.isLiveCaption = true;
         bubble.liveDurationMs = dur;
         this.pushNewBubble(bubble);
@@ -1347,24 +1353,14 @@ public class LyricsManager {
     }
 
     private void spawn2DBottomBubble(LyricLine line, int screenWidth, int screenHeight, boolean isFastPaced) {
-        class_310 mc = class_310.method_1551();
-        class_327 textRenderer = mc.field_1772;
-        int maxAllowedWidth = LyricLine.getMaxAllowedWidth2D(screenWidth);
-        String defaultFont = HudConfig.INSTANCE.subtitlesFont;
-        List<LyricLine.SubLine> subLines = line.getSubLines(textRenderer, maxAllowedWidth, defaultFont);
-        int maxWidth = 0;
-        for (LyricLine.SubLine sl : subLines) {
-            if (sl.width() <= maxWidth) continue;
-            maxWidth = sl.width();
-        }
-        Objects.requireNonNull(textRenderer);
-        int lineHeight = 9 + 3;
-        int totalHeight = (subLines.size() - 1) * lineHeight + 9;
         double posX = HudConfig.INSTANCE.sub2DPositionX;
         double posY = HudConfig.INSTANCE.sub2DPositionY;
-        float x = (float)((double)screenWidth * posX) - (float)maxWidth * 0.5f;
-        float y = (float)((double)screenHeight * posY) - (float)totalHeight * 0.5f;
-        this.pushNewBubble(new SubtitleBubble(line, x, y, isFastPaced));
+        float x = (float)((double)screenWidth * posX);
+        float y = (float)((double)screenHeight * posY);
+        SubtitleBubble bubble = new SubtitleBubble(line, x, y, isFastPaced);
+        bubble.centered2D = true;
+        bubble.isKaraokeSlot = "KARAOKE".equalsIgnoreCase(this.resolveEffectiveMode(this.lastKnownState));
+        this.pushNewBubble(bubble);
     }
 
     private String getTrackKey(TrackState state) {

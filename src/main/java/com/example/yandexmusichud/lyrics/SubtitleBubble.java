@@ -33,6 +33,18 @@ public class SubtitleBubble {
     public boolean hasAdaptedToScreen = false;
     public long fadeOutStartSystemTimeMs = -1L;
     public long fadeOutDurationMs = 1600L;
+    public final long spawnNanoTime;
+    public long fadeOutStartNanoTime = -1L;
+    public boolean centered2D = false;
+    public boolean isKaraokeSlot = false;
+    public boolean karaokeInitDone = false;
+    public boolean promotedFromKaraokeNext = false;
+    public long karaokeAnimStartNanoTime = 0L;
+    public float karaokePromoteStartTopY = 0.0f;
+    public float karaokePromoteStartScale = 0.80f;
+    public float karaokePromoteStartAlpha = 0.72f;
+    public float karaokeExitTravelY = 18.0f;
+    public float karaokeFadeStartAlpha = 1.0f;
 
     public static class CharPhysics {
         public float extraX = 0.0f;
@@ -49,6 +61,7 @@ public class SubtitleBubble {
     public void startFadeOut(long nowMs) {
         if (this.fadeOutStartSystemTimeMs < 0L) {
             this.fadeOutStartSystemTimeMs = nowMs;
+            this.fadeOutStartNanoTime = System.nanoTime();
             this.fadeOutDurationMs = 1600L;
         }
     }
@@ -56,6 +69,7 @@ public class SubtitleBubble {
     public void startFadeOutFast(long nowMs) {
         if (this.fadeOutStartSystemTimeMs < 0L) {
             this.fadeOutStartSystemTimeMs = nowMs;
+            this.fadeOutStartNanoTime = System.nanoTime();
             this.fadeOutDurationMs = 750L;
         }
     }
@@ -63,6 +77,7 @@ public class SubtitleBubble {
     public void startFadeOutPause(long nowMs) {
         if (this.fadeOutStartSystemTimeMs < 0L || this.fadeOutDurationMs > 320L) {
             this.fadeOutStartSystemTimeMs = nowMs;
+            this.fadeOutStartNanoTime = System.nanoTime();
             this.fadeOutDurationMs = 320L;
         }
     }
@@ -70,13 +85,15 @@ public class SubtitleBubble {
     public void startFadeOutKaraoke(long nowMs) {
         if (this.fadeOutStartSystemTimeMs < 0L) {
             this.fadeOutStartSystemTimeMs = nowMs;
-            this.fadeOutDurationMs = 240L;
+            this.fadeOutStartNanoTime = System.nanoTime();
+            this.fadeOutDurationMs = this.isFastPaced ? 180L : 300L;
         }
     }
 
     public void startFadeOutWord(long nowMs) {
         if (this.fadeOutStartSystemTimeMs < 0L || this.fadeOutDurationMs > 220L) {
             this.fadeOutStartSystemTimeMs = nowMs;
+            this.fadeOutStartNanoTime = System.nanoTime();
             this.fadeOutDurationMs = 220L;
         }
     }
@@ -84,8 +101,43 @@ public class SubtitleBubble {
     public void startFadeOutExplosion(long nowMs) {
         if (this.fadeOutStartSystemTimeMs < 0L) {
             this.fadeOutStartSystemTimeMs = nowMs;
+            this.fadeOutStartNanoTime = System.nanoTime();
             this.fadeOutDurationMs = this.isFastPaced ? 560L : 920L;
         }
+    }
+
+    public static float easeOutQuart(float t) {
+        float clamped = Math.max(0.0f, Math.min(1.0f, t));
+        float inv = 1.0f - clamped;
+        return 1.0f - inv * inv * inv * inv;
+    }
+
+    public float getKaraokePromoteProgress(long nowNs) {
+        if (!this.promotedFromKaraokeNext) {
+            return 1.0f;
+        }
+        long startNs = this.karaokeAnimStartNanoTime > 0L ? this.karaokeAnimStartNanoTime : this.spawnNanoTime;
+        float durSec = this.isFastPaced ? 0.19f : 0.34f;
+        float elapsedSec = Math.max(0.0f, (float)(nowNs - startNs) / 1.0E9f);
+        return SubtitleBubble.easeOutQuart(elapsedSec / durSec);
+    }
+
+    public float getKaraokeEntryProgress(long nowNs) {
+        long startNs = this.karaokeAnimStartNanoTime > 0L ? this.karaokeAnimStartNanoTime : this.spawnNanoTime;
+        float durSec = this.isFastPaced ? 0.16f : 0.32f;
+        float elapsedSec = Math.max(0.0f, (float)(nowNs - startNs) / 1.0E9f);
+        return SubtitleBubble.easeOutQuart(elapsedSec / durSec);
+    }
+
+    public float getKaraokeExitProgress(long nowNs) {
+        if (this.fadeOutStartSystemTimeMs < 0L || this.fadeOutDurationMs <= 0L) {
+            return 0.0f;
+        }
+        float elapsedMs = this.fadeOutStartNanoTime > 0L
+            ? (float)(nowNs - this.fadeOutStartNanoTime) / 1.0E6f
+            : (float)(System.currentTimeMillis() - this.fadeOutStartSystemTimeMs);
+        float t = Math.max(0.0f, Math.min(1.0f, elapsedMs / (float)this.fadeOutDurationMs));
+        return SubtitleBubble.easeOutCubic(t);
     }
 
     public boolean isExplosionAnim() {
@@ -100,6 +152,7 @@ public class SubtitleBubble {
     public SubtitleBubble(LyricLine line, float screenX, float screenY, boolean isFastPaced) {
         this.line = line;
         this.spawnSystemTimeMs = System.currentTimeMillis();
+        this.spawnNanoTime = System.nanoTime();
         this.screenX = screenX;
         this.screenY = screenY;
         this.isFastPaced = isFastPaced;
@@ -116,6 +169,7 @@ public class SubtitleBubble {
     public SubtitleBubble(LyricLine line, class_243 worldPos, Quaternionf worldRot, boolean isSurfaceAttached, boolean isFastPaced) {
         this.line = line;
         this.spawnSystemTimeMs = System.currentTimeMillis();
+        this.spawnNanoTime = System.nanoTime();
         this.worldPos = worldPos;
         this.worldRot = worldRot;
         this.isSurfaceAttached = isSurfaceAttached;
@@ -266,6 +320,9 @@ public class SubtitleBubble {
             float t = Math.min(1.0f, (float)elapsed / (float)this.fadeOutDurationMs);
             return (this.isFastPaced ? -6.0f : -14.0f) * SubtitleBubble.easeOutCubic(t);
         }
+        if (this.isKaraokeSlot) {
+            return 0.0f;
+        }
         if (this.line != null && trackPosMs > this.line.endMs) {
             long overtime = trackPosMs - this.line.endMs;
             float t = Math.min(1.0f, (float)overtime / (this.isFastPaced ? 140.0f : 400.0f));
@@ -406,7 +463,7 @@ public class SubtitleBubble {
         return 1.0f + c3 * (float)Math.pow(t - 1.0f, 3.0) + c1 * (float)Math.pow(t - 1.0f, 2.0);
     }
 
-    private static float easeOutCubic(float t) {
+    public static float easeOutCubic(float t) {
         float f = t - 1.0f;
         return f * f * f + 1.0f;
     }

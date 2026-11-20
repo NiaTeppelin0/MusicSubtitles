@@ -93,7 +93,18 @@ public class LyricsRenderer {
     private long last3DFollowTimeNs = 0L;
     private long last2DFrameTimeNs = 0L;
     private LyricLine lastKaraokeNextLine = null;
-    private long karaokeNextLineChangedMs = 0L;
+    private long karaokeNextLineChangedNs = 0L;
+    private LyricLine outgoingKaraokeNextLine = null;
+    private long outgoingKaraokeNextStartNs = 0L;
+    private float outgoingKaraokeNextStartAlpha = 0.0f;
+    private float outgoingKaraokeNextY = 0.0f;
+    private float outgoingKaraokeNextScaleRatio = 0.80f;
+    private float karaokeNextCurrentY = Float.NaN;
+    private float karaokeNextVelY = 0.0f;
+    private float karaokeNextSmoothedAnticipation = 0.0f;
+    private float karaokeNextRenderedY = Float.NaN;
+    private float karaokeNextRenderedScaleRatio = 0.80f;
+    private float karaokeNextRenderedAlpha = 0.0f;
     private static Boolean irisAvailable = null;
     private static java.lang.reflect.Method irisIsShadowPassMethod = null;
     private static Object irisApiInstance = null;
@@ -771,6 +782,21 @@ public class LyricsRenderer {
         this.render2DInternal(context, mouseX, mouseY);
     }
 
+    public static boolean sameKaraokeLine(LyricLine a, LyricLine b) {
+        if (a == b) {
+            return true;
+        }
+        if (a == null || b == null) {
+            return false;
+        }
+        return a.startMs == b.startMs && Objects.equals(a.text, b.text);
+    }
+
+    public static float computeKaraokeNextTargetY(float anchorCenterY, int primaryGlyphHeight, float baseScale) {
+        int safeH = Math.max(9, primaryGlyphHeight);
+        return anchorCenterY + ((float)safeH * 0.5f + 7.5f) * baseScale;
+    }
+
     private void render2DInternal(class_332 context, int mouseX, int mouseY) {
         class_310 mc = class_310.method_1551();
         List<SubtitleBubble> activeBubbles = this.lyricsManager.getActiveBubbles();
@@ -840,37 +866,171 @@ public class LyricsRenderer {
         }
         class_327 textRenderer = mc.field_1772;
         float[] obstacleBounds = getScreenObstacleBounds(mc.field_1755, screenWidth, screenHeight);
+        boolean isKaraokeMode = "KARAOKE".equalsIgnoreCase(effectiveMode);
+        float trackScale = state.isActive() ? HudConfig.INSTANCE.getTrackScale(state.artist(), state.title(), 1.0f) : 1.0f;
+        float baseScale = Math.max(0.25f, HudConfig.INSTANCE.subtitlesScale * trackScale);
+        String trackFont = state.isActive() ? HudConfig.INSTANCE.getTrackFont(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesFont) : HudConfig.INSTANCE.subtitlesFont;
+        int maxAllowedWidth = LyricLine.getMaxAllowedWidth2D(screenWidth);
+        float anchorCenterX = (float)((double)screenWidth * HudConfig.INSTANCE.sub2DPositionX);
+        float anchorCenterY = (float)((double)screenHeight * HudConfig.INSTANCE.sub2DPositionY);
         SubtitleBubble primaryBubble = null;
+        boolean promotedPrevNext = false;
         for (SubtitleBubble bubble : activeBubbles) {
-            if (bubble.worldPos != null) continue;
-            float overallAlpha = bubble.getOverallAlpha(currentPosMs, now);
-            if (overallAlpha <= 0.005f) continue;
+            if (bubble.worldPos != null || bubble.line == null) continue;
+            List<LyricLine.SubLine> subLines = bubble.line.getSubLines(textRenderer, maxAllowedWidth, trackFont);
+            int maxWidth = 0;
+            for (LyricLine.SubLine sl : subLines) {
+                if (sl.width() > maxWidth) {
+                    maxWidth = sl.width();
+                }
+            }
+            int glyphHeight = (Math.max(1, subLines.size()) - 1) * 12 + 9;
+            if (bubble.isKaraokeSlot && !bubble.karaokeInitDone) {
+                bubble.karaokeInitDone = true;
+                bubble.karaokeAnimStartNanoTime = nowNs;
+                bubble.karaokeExitTravelY = Math.max(14.0f, ((float)glyphHeight + 8.0f) * baseScale);
+                if (isKaraokeMode && LyricsRenderer.sameKaraokeLine(bubble.line, this.lastKaraokeNextLine) && this.karaokeNextRenderedAlpha > 0.08f && !Float.isNaN(this.karaokeNextRenderedY)) {
+                    bubble.promotedFromKaraokeNext = true;
+                    bubble.karaokePromoteStartTopY = this.karaokeNextRenderedY;
+                    bubble.karaokePromoteStartScale = Math.max(0.55f, Math.min(1.0f, this.karaokeNextRenderedScaleRatio));
+                    bubble.karaokePromoteStartAlpha = Math.max(0.35f, Math.min(0.95f, this.karaokeNextRenderedAlpha));
+                    promotedPrevNext = true;
+                }
+            }
+            float overallAlpha;
+            float scale;
+            float drawX;
+            float drawY;
+            if (bubble.isKaraokeSlot) {
+                boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (bubble.line.rawText != null && bubble.line.rawText.contains("<anim:miside>"));
+                boolean isExplosion = bubble.isExplosionAnim();
+                float p = bubble.promotedFromKaraokeNext ? bubble.getKaraokePromoteProgress(nowNs) : bubble.getKaraokeEntryProgress(nowNs);
+                float animScale = bubble.getScale(now);
+                float waveMod = ("WAVE_FLOAT".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "PULSE_GLOW".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation)) ? (animScale - 1.0f) * p : 0.0f;
+                float startScale = bubble.promotedFromKaraokeNext ? bubble.karaokePromoteStartScale : 0.92f;
+                float scaleMul = startScale + (1.0f - startScale) * p + waveMod;
+                if (bubble.fadeOutStartSystemTimeMs < 0L) {
+                    float baseActiveAlpha = bubble.getOverallAlpha(currentPosMs, now);
+                    float entryAlpha = bubble.promotedFromKaraokeNext ? (bubble.karaokePromoteStartAlpha + (1.0f - bubble.karaokePromoteStartAlpha) * p) : p;
+                    overallAlpha = (p < 1.0f && currentPosMs <= bubble.line.endMs) ? entryAlpha : (p < 1.0f ? Math.min(entryAlpha, baseActiveAlpha) : baseActiveAlpha);
+                    bubble.karaokeFadeStartAlpha = overallAlpha;
+                } else if (isExplosion || isMiside) {
+                    overallAlpha = bubble.getOverallAlpha(currentPosMs, now);
+                } else {
+                    float exitP = bubble.getKaraokeExitProgress(nowNs);
+                    float inv = 1.0f - exitP;
+                    overallAlpha = bubble.karaokeFadeStartAlpha * inv * inv;
+                    scaleMul *= (1.0f - 0.08f * exitP);
+                }
+                if (overallAlpha <= 0.005f) continue;
+                scale = Math.max(0.2f, scaleMul * baseScale);
+                float offX = bubble.getOffsetX(now) * p;
+                float breathY = (float)Math.sin((double)(now - bubble.spawnSystemTimeMs) / 520.0) * (bubble.isFastPaced ? 0.6f : 1.2f) * p;
+                float targetTopY = anchorCenterY - (float)glyphHeight * 0.5f * scale;
+                float entryY = bubble.promotedFromKaraokeNext
+                    ? (bubble.karaokePromoteStartTopY + (targetTopY - bubble.karaokePromoteStartTopY) * p)
+                    : (targetTopY + (1.0f - p) * (bubble.isFastPaced ? 6.0f : 10.0f) * baseScale);
+                float exitY = (bubble.fadeOutStartSystemTimeMs > 0L && !isMiside && !isExplosion) ? (-bubble.karaokeExitTravelY * bubble.getKaraokeExitProgress(nowNs)) : 0.0f;
+                drawX = anchorCenterX - (float)maxWidth * 0.5f * scale + offX;
+                drawY = entryY + breathY + exitY;
+            } else {
+                overallAlpha = bubble.getOverallAlpha(currentPosMs, now);
+                if (overallAlpha <= 0.005f) continue;
+                scale = Math.max(0.2f, bubble.getScale(now) * baseScale);
+                float offX = bubble.getOffsetX(now);
+                float offY = bubble.getOffsetY(now);
+                float baseOriginX = bubble.centered2D ? (anchorCenterX - (float)maxWidth * 0.5f * scale) : bubble.screenX;
+                float baseOriginY = bubble.centered2D ? (anchorCenterY - (float)glyphHeight * 0.5f * scale) : bubble.screenY;
+                drawX = baseOriginX + offX;
+                drawY = baseOriginY + offY + bubble.getExitOffsetY(currentPosMs);
+            }
             if (primaryBubble == null || (primaryBubble.fadeOutStartSystemTimeMs >= 0L && bubble.fadeOutStartSystemTimeMs < 0L)) {
                 primaryBubble = bubble;
             }
-            float trackScale = state.isActive() ? HudConfig.INSTANCE.getTrackScale(state.artist(), state.title(), 1.0f) : 1.0f;
-            float scale = Math.max(0.2f, bubble.getScale(now) * HudConfig.INSTANCE.subtitlesScale * trackScale);
-            float offX = bubble.getOffsetX(now);
-            float offY = bubble.getOffsetY(now);
             context.method_51448().pushMatrix();
-            context.method_51448().translate(bubble.screenX + offX, bubble.screenY + offY + bubble.getExitOffsetY(currentPosMs));
+            context.method_51448().translate(drawX, drawY);
             context.method_51448().scale(scale, scale);
-            this.render2DBubble(context, textRenderer, bubble, currentPosMs, overallAlpha, screenWidth, screenHeight, now, scale, offX, offY, obstacleBounds, mouseX, mouseY, dt60);
+            this.render2DBubble(context, textRenderer, bubble, currentPosMs, overallAlpha, screenWidth, screenHeight, now, scale, drawX, drawY, obstacleBounds, mouseX, mouseY, dt60);
             context.method_51448().popMatrix();
         }
-        if ("KARAOKE".equalsIgnoreCase(effectiveMode) && textRenderer != null) {
+        if (!isKaraokeMode || textRenderer == null) {
+            this.lastKaraokeNextLine = null;
+            this.outgoingKaraokeNextLine = null;
+            this.karaokeNextCurrentY = Float.NaN;
+            this.karaokeNextVelY = 0.0f;
+            this.karaokeNextSmoothedAnticipation = 0.0f;
+            this.karaokeNextRenderedY = Float.NaN;
+            this.karaokeNextRenderedAlpha = 0.0f;
+        } else {
             LyricLine nextLine = this.lyricsManager.getNextLineForKaraoke(state, currentPosMs, primaryBubble != null ? primaryBubble.line : null);
-            if (nextLine != null && nextLine.text != null && !nextLine.text.isBlank()) {
-                if (nextLine != this.lastKaraokeNextLine) {
-                    this.lastKaraokeNextLine = nextLine;
-                    this.karaokeNextLineChangedMs = now;
+            int primaryGlyphH = 9;
+            if (primaryBubble != null && primaryBubble.line != null) {
+                List<LyricLine.SubLine> pSub = primaryBubble.line.getSubLines(textRenderer, maxAllowedWidth, trackFont);
+                primaryGlyphH = (Math.max(1, pSub.size()) - 1) * 12 + 9;
+            }
+            float targetNextY = LyricsRenderer.computeKaraokeNextTargetY(anchorCenterY, primaryGlyphH, baseScale);
+            if (Float.isNaN(this.karaokeNextCurrentY) || Math.abs(targetNextY - this.karaokeNextCurrentY) > 120.0f) {
+                this.karaokeNextCurrentY = targetNextY;
+                this.karaokeNextVelY = 0.0f;
+            } else {
+                float[] yStep = LyricsRenderer.smoothDampLinearStep(this.karaokeNextCurrentY, targetNextY, this.karaokeNextVelY, 0.09f, 80.0f, dt);
+                this.karaokeNextCurrentY = yStep[0];
+                this.karaokeNextVelY = yStep[1];
+            }
+            if (!LyricsRenderer.sameKaraokeLine(nextLine, this.lastKaraokeNextLine)) {
+                if (this.lastKaraokeNextLine != null && !promotedPrevNext && this.karaokeNextRenderedAlpha > 0.05f && !Float.isNaN(this.karaokeNextRenderedY)) {
+                    this.outgoingKaraokeNextLine = this.lastKaraokeNextLine;
+                    this.outgoingKaraokeNextStartNs = nowNs;
+                    this.outgoingKaraokeNextStartAlpha = this.karaokeNextRenderedAlpha;
+                    this.outgoingKaraokeNextY = this.karaokeNextRenderedY;
+                    this.outgoingKaraokeNextScaleRatio = this.karaokeNextRenderedScaleRatio;
+                } else {
+                    this.outgoingKaraokeNextLine = null;
                 }
-                this.render2DKaraokeNextLine(context, textRenderer, state, nextLine, currentPosMs, now, screenWidth, screenHeight, primaryBubble);
+                this.lastKaraokeNextLine = nextLine;
+                this.karaokeNextLineChangedNs = nowNs;
+                this.karaokeNextSmoothedAnticipation = 0.0f;
+                if (nextLine == null) {
+                    this.karaokeNextRenderedAlpha = 0.0f;
+                    this.karaokeNextRenderedY = Float.NaN;
+                }
+            }
+            if (this.outgoingKaraokeNextLine != null) {
+                float outT = Math.max(0.0f, Math.min(1.0f, (float)(nowNs - this.outgoingKaraokeNextStartNs) / 2.4E8f));
+                if (outT >= 1.0f) {
+                    this.outgoingKaraokeNextLine = null;
+                } else {
+                    float outY = this.outgoingKaraokeNextY + SubtitleBubble.easeOutCubic(outT) * 5.0f * baseScale;
+                    float outAlpha = this.outgoingKaraokeNextStartAlpha * (1.0f - outT) * (1.0f - outT);
+                    if (outAlpha > 0.01f) {
+                        this.draw2DKaraokePreviewLine(context, textRenderer, state, this.outgoingKaraokeNextLine, anchorCenterX, outY, Math.max(0.2f, baseScale * this.outgoingKaraokeNextScaleRatio), outAlpha, 0.0f, maxAllowedWidth, trackFont);
+                    }
+                }
+            }
+            if (nextLine != null && nextLine.text != null && !nextLine.text.isBlank()) {
+                long msUntilStart = nextLine.startMs - currentPosMs;
+                float rawAnticipation = msUntilStart <= 0L ? 1.0f : (msUntilStart >= 1200L ? 0.0f : 1.0f - (float)msUntilStart / 1200.0f);
+                float antLerp = 1.0f - (float)Math.exp(-8.0 * (double)dt);
+                this.karaokeNextSmoothedAnticipation += (rawAnticipation - this.karaokeNextSmoothedAnticipation) * antLerp;
+                float entryDurSec = HudConfig.INSTANCE.subtitlesOneWordMode ? 0.22f : 0.42f;
+                float rawT = Math.max(0.0f, Math.min(1.0f, (float)(nowNs - this.karaokeNextLineChangedNs) / (entryDurSec * 1.0E9f)));
+                float easePos = SubtitleBubble.easeOutQuart(rawT);
+                float easeAlpha = rawT * rawT * (3.0f - 2.0f * rawT);
+                float slidePx = (HudConfig.INSTANCE.subtitlesOneWordMode ? 7.0f : 12.0f) * baseScale;
+                float drawY = this.karaokeNextCurrentY + (1.0f - easePos) * slidePx;
+                float nextScaleRatio = 0.80f * (0.92f + 0.08f * easePos);
+                float finalAlpha = easeAlpha * (0.48f + 0.30f * this.karaokeNextSmoothedAnticipation);
+                this.karaokeNextRenderedY = drawY;
+                this.karaokeNextRenderedScaleRatio = nextScaleRatio;
+                this.karaokeNextRenderedAlpha = finalAlpha;
+                if (finalAlpha > 0.01f) {
+                    this.draw2DKaraokePreviewLine(context, textRenderer, state, nextLine, anchorCenterX, drawY, Math.max(0.2f, baseScale * nextScaleRatio), finalAlpha, this.karaokeNextSmoothedAnticipation, maxAllowedWidth, trackFont);
+                }
             }
         }
     }
 
-    private void render2DBubble(class_332 context, class_327 textRenderer, SubtitleBubble bubble, long currentPosMs, float overallAlpha, int screenWidth, int screenHeight, long now, float scale, float offX, float offY, float[] obstacleBounds, int mouseX, int mouseY, float dt60) {
+    private void render2DBubble(class_332 context, class_327 textRenderer, SubtitleBubble bubble, long currentPosMs, float overallAlpha, int screenWidth, int screenHeight, long now, float scale, float drawOriginX, float drawOriginY, float[] obstacleBounds, int mouseX, int mouseY, float dt60) {
         LyricLine line = bubble.line;
         String text = line.text;
         TrackState state = this.client.getState();
@@ -895,7 +1055,7 @@ public class LyricsRenderer {
         }
         int screenH = screenHeight;
         float defaultFloorScreenY = (float)screenH - 4.0f;
-        float defaultTargetGroundY = Math.max(10.0f, (defaultFloorScreenY - bubble.screenY) / scale);
+        float defaultTargetGroundY = Math.max(10.0f, (defaultFloorScreenY - drawOriginY) / scale);
         boolean screenPresent = (obstacleBounds != null);
         if (bubble.charGroundTargetY == null || bubble.charGroundTargetY.length != text.length() || bubble.hasAdaptedToScreen != screenPresent) {
             bubble.charGroundTargetY = new float[text.length()];
@@ -912,16 +1072,16 @@ public class LyricsRenderer {
                         charFont = trackFont;
                     }
                     int charW = Math.round(LyricLine.measureCharWidth(textRenderer, c, charFont));
-                    float approxCharScreenX = (bubble.screenX + offX) + ((float)slCharX + (float)charW / 2.0f) * scale;
+                    float approxCharScreenX = drawOriginX + ((float)slCharX + (float)charW / 2.0f) * scale;
                     float charFloorScreenY = defaultFloorScreenY;
-                    if (obstacleBounds != null && bubble.screenY < obstacleBounds[1] + 24.0f) {
+                    if (obstacleBounds != null && drawOriginY < obstacleBounds[1] + 24.0f) {
                         if (approxCharScreenX >= obstacleBounds[0] - 2.0f && approxCharScreenX <= obstacleBounds[2] + 2.0f) {
                             charFloorScreenY = obstacleBounds[1] - 2.0f;
                         }
                     }
                     int hash = ((k * 197 + 53) ^ (text.length() * 37)) & 0x7FFFFFFF;
                     float pileOffset = (float)(hash % 5) * 0.6f;
-                    float charGroundY = Math.max(10.0f, (charFloorScreenY - (bubble.screenY + offY)) / scale);
+                    float charGroundY = Math.max(10.0f, (charFloorScreenY - drawOriginY) / scale);
                     bubble.charGroundTargetY[k] = charGroundY - pileOffset;
                     slCharX += charW;
                 }
@@ -1057,8 +1217,8 @@ public class LyricsRenderer {
                         int drawCharX = charX + (int)scatterX;
 
                         SubtitleBubble.CharPhysics cp = bubble.charPhysics[i];
-                        float baseCharCenterX = (bubble.screenX + offX) + ((float)drawCharX + (float)charW / 2.0f) * scale;
-                        float baseCharCenterY = (bubble.screenY + offY + bubble.getExitOffsetY(currentPosMs)) + ((float)baseY + (float)fontHeight / 2.0f) * scale;
+                        float baseCharCenterX = drawOriginX + ((float)drawCharX + (float)charW / 2.0f) * scale;
+                        float baseCharCenterY = drawOriginY + ((float)baseY + (float)fontHeight / 2.0f) * scale;
                         float curCharScreenX = baseCharCenterX + cp.extraX * scale;
                         float curCharScreenY = baseCharCenterY + cp.extraY * scale;
 
@@ -1092,7 +1252,7 @@ public class LyricsRenderer {
 
                             curCharScreenX = baseCharCenterX + cp.extraX * scale;
                             float targetScreenFloor = (float)screenH - 4.0f;
-                            if (obstacleBounds != null && bubble.screenY < obstacleBounds[1] + 24.0f) {
+                            if (obstacleBounds != null && drawOriginY < obstacleBounds[1] + 24.0f) {
                                 if (!cp.fellOff && curCharScreenX >= obstacleBounds[0] - 2.0f && curCharScreenX <= obstacleBounds[2] + 2.0f) {
                                     targetScreenFloor = obstacleBounds[1] - 2.0f;
                                 } else {
@@ -1100,7 +1260,7 @@ public class LyricsRenderer {
                                 }
                             }
 
-                            float localFloorY = (targetScreenFloor - (bubble.screenY + offY)) / scale - line2DGroundOffset;
+                            float localFloorY = (targetScreenFloor - drawOriginY) / scale - line2DGroundOffset;
                             float maxAllowedLocalY = localFloorY - (float)fontHeight;
                             float currentLocalY = (float)yOffset + charAnimY + cp.extraY;
                             if (currentLocalY >= maxAllowedLocalY) {
@@ -1183,13 +1343,8 @@ public class LyricsRenderer {
         }
     }
 
-    private void render2DKaraokeNextLine(class_332 context, class_327 textRenderer, TrackState state, LyricLine nextLine, long currentPosMs, long now, int screenWidth, int screenHeight, SubtitleBubble primaryBubble) {
-        String trackFont = state.isActive() ? HudConfig.INSTANCE.getTrackFont(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesFont) : HudConfig.INSTANCE.subtitlesFont;
-        float trackScale = state.isActive() ? HudConfig.INSTANCE.getTrackScale(state.artist(), state.title(), 1.0f) : 1.0f;
-        float baseScale = Math.max(0.25f, HudConfig.INSTANCE.subtitlesScale * trackScale);
-        float nextScale = Math.max(0.2f, baseScale * 0.80f);
-        int maxAllowedWidth = LyricLine.getMaxAllowedWidth2D(screenWidth);
-        List<LyricLine.SubLine> nextSubLines = nextLine.getSubLines(textRenderer, maxAllowedWidth, trackFont);
+    private void draw2DKaraokePreviewLine(class_332 context, class_327 textRenderer, TrackState state, LyricLine previewLine, float centerX, float drawY, float nextScale, float finalAlpha, float anticipation, int maxAllowedWidth, String trackFont) {
+        List<LyricLine.SubLine> nextSubLines = previewLine.getSubLines(textRenderer, maxAllowedWidth, trackFont);
         if (nextSubLines.isEmpty()) {
             return;
         }
@@ -1200,26 +1355,6 @@ public class LyricsRenderer {
                 maxWidth = sl.width();
             }
         }
-        float entryT = Math.max(0.0f, Math.min(1.0f, (float)(now - this.karaokeNextLineChangedMs) / 260.0f));
-        float ease = 1.0f - (1.0f - entryT) * (1.0f - entryT) * (1.0f - entryT);
-        long msUntilStart = nextLine.startMs - currentPosMs;
-        float anticipation = msUntilStart <= 0L ? 1.0f : (msUntilStart >= 1200L ? 0.0f : 1.0f - (float)msUntilStart / 1200.0f);
-        float finalAlpha = ease * (0.50f + 0.28f * anticipation);
-        if (finalAlpha <= 0.01f) {
-            return;
-        }
-        float glideY = (1.0f - ease) * 6.0f - anticipation * 2.0f;
-        float drawY;
-        if (primaryBubble != null && primaryBubble.line != null) {
-            List<LyricLine.SubLine> pSub = primaryBubble.line.getSubLines(textRenderer, maxAllowedWidth, trackFont);
-            int pLinesCount = Math.max(1, pSub.size());
-            float pScale = Math.max(0.2f, primaryBubble.getScale(now) * baseScale);
-            float pHeight = (float)((pLinesCount - 1) * lineHeight + 9) * pScale;
-            drawY = primaryBubble.screenY + primaryBubble.getOffsetY(now) + primaryBubble.getExitOffsetY(currentPosMs) + pHeight + 7.0f * baseScale + glideY;
-        } else {
-            drawY = (float)((double)screenHeight * HudConfig.INSTANCE.sub2DPositionY) + 4.0f + glideY;
-        }
-        float centerX = (float)((double)screenWidth * HudConfig.INSTANCE.sub2DPositionX);
         int textRgb = (state.isActive() ? HudConfig.INSTANCE.getTrackColor(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesColor) : HudConfig.INSTANCE.subtitlesColor) & 0xFFFFFF;
         int nextRgb = LyricLine.blendTo(0xFF000000 | textRgb, 0x94A3B8, 0.30f * (1.0f - anticipation)) & 0xFFFFFF;
         int alphaInt = Math.max(8, Math.min(255, (int)(finalAlpha * 255.0f)));
@@ -1236,7 +1371,7 @@ public class LyricsRenderer {
             int bgH = (nextSubLines.size() - 1) * lineHeight + 9;
             MusicHudRenderer.renderRoundedRect(context, -6, -3, maxWidth + 12, bgH + 6, Math.max(0, Math.min(12, HudConfig.INSTANCE.subtitlesBgRadius)), bgA << 24 | (HudConfig.INSTANCE.subtitlesBgColor & 0xFFFFFF));
         }
-        String text = nextLine.text;
+        String text = previewLine.text;
         for (int lineIdx = 0; lineIdx < nextSubLines.size(); ++lineIdx) {
             LyricLine.SubLine sl = nextSubLines.get(lineIdx);
             int yOff = lineIdx * lineHeight;
@@ -1245,7 +1380,7 @@ public class LyricsRenderer {
             int end = Math.min(text.length(), sl.charEnd());
             for (int i = start; i < end; ++i) {
                 char c = text.charAt(i);
-                String charFont = nextLine.getCharFont(i);
+                String charFont = previewLine.getCharFont(i);
                 if (charFont == null || charFont.isEmpty()) {
                     charFont = trackFont;
                 }
@@ -1354,6 +1489,9 @@ public class LyricsRenderer {
         class_327 textRenderer = mc.field_1772;
         if (textRenderer == null) return false;
         int screenWidth = mc.method_22683().method_4486();
+        int screenHeight = mc.method_22683().method_4502();
+        float anchorCenterX = (float)((double)screenWidth * HudConfig.INSTANCE.sub2DPositionX);
+        float anchorCenterY = (float)((double)screenHeight * HudConfig.INSTANCE.sub2DPositionY);
         String animMode = HudConfig.INSTANCE.subtitlesAnimation;
 
         SubtitleBubble bestBubble = null;
@@ -1377,10 +1515,15 @@ public class LyricsRenderer {
             List<LyricLine.SubLine> subLines = line.getSubLines(textRenderer, maxAllowedWidth, trackFont);
             int fontHeight = 9;
             int lineHeight = fontHeight + 3;
+            int glyphHeight = (Math.max(1, subLines.size()) - 1) * lineHeight + fontHeight;
             int maxWidth = 0;
             for (LyricLine.SubLine sl : subLines) {
                 if (sl.width() > maxWidth) maxWidth = sl.width();
             }
+            float baseOriginX = bubble.centered2D ? (anchorCenterX - (float)maxWidth * 0.5f * scale) : bubble.screenX;
+            float baseOriginY = bubble.centered2D ? (anchorCenterY - (float)glyphHeight * 0.5f * scale) : bubble.screenY;
+            float originX = baseOriginX + offX;
+            float originY = baseOriginY + offY + bubble.getExitOffsetY(currentPosMs);
             long effectivePosMs = bubble.isLiveCaption ? (now - bubble.spawnSystemTimeMs) : currentPosMs;
 
             for (int lineIdx = 0; lineIdx < subLines.size(); ++lineIdx) {
@@ -1406,8 +1549,8 @@ public class LyricsRenderer {
                     float charAnimY = line.getCharAnimationOffsetY(i, effectivePosMs, now, animMode, maxCharFall);
                     float scatterX = line.getCharScatterX(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
 
-                    float baseCharCenterX = (bubble.screenX + offX) + ((float)charX + scatterX + (float)charW / 2.0f) * scale;
-                    float baseCharCenterY = (bubble.screenY + offY + bubble.getExitOffsetY(currentPosMs)) + ((float)yOffset + charAnimY + (float)fontHeight / 2.0f) * scale;
+                    float baseCharCenterX = originX + ((float)charX + scatterX + (float)charW / 2.0f) * scale;
+                    float baseCharCenterY = originY + ((float)yOffset + charAnimY + (float)fontHeight / 2.0f) * scale;
                     float curCharScreenX = baseCharCenterX + cp.extraX * scale;
                     float curCharScreenY = baseCharCenterY + cp.extraY * scale;
 
