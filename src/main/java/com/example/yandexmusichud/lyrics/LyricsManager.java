@@ -2057,10 +2057,10 @@ public class LyricsManager {
         long queryDurationSec = isSpeedUp || isSlowed ? 0L : durationSec;
         long checkDurSec = durationSec > 0L ? durationSec : this.lastFetchedDurationMs / 1000L;
         TrackState probeState = new TrackState(true, rawTitle, rawArtist, "", "", 0L, checkDurSec > 0L ? checkDurSec * 1000L : 0L, "", System.currentTimeMillis(), "", "", "", 1.0f, "", "");
-        ArrayList<CompletableFuture<LyricsConsensusEngine.Candidate>> futures = new ArrayList<CompletableFuture<LyricsConsensusEngine.Candidate>>();
+        ArrayList<CompletableFuture<List<LyricsConsensusEngine.Candidate>>> futures = new ArrayList<CompletableFuture<List<LyricsConsensusEngine.Candidate>>>();
         futures.add(CompletableFuture.supplyAsync(() -> {
             if (fetchId != this.currentFetchId.get()) {
-                return null;
+                return Collections.emptyList();
             }
             LyricsConsensusEngine.Candidate r = this.wrapSyncedResult("YANDEX_SYNCED", this.queryYandexMusic(targetTitle, targetArtist, queryDurationSec, fetchId));
             if (r == null && !normTitle.equalsIgnoreCase(targetTitle)) {
@@ -2078,11 +2078,11 @@ public class LyricsManager {
             if (r == null && !translitTitle.isEmpty() && (!translitTitle.equalsIgnoreCase(targetTitle) || !translitArtist.equalsIgnoreCase(targetArtist))) {
                 r = this.wrapSyncedResult("YANDEX_SYNCED", this.queryYandexMusic(translitTitle, translitArtist, queryDurationSec, fetchId));
             }
-            return r;
+            return r != null ? List.of(r) : Collections.emptyList();
         }, this.executor));
         futures.add(CompletableFuture.supplyAsync(() -> {
             if (fetchId != this.currentFetchId.get()) {
-                return null;
+                return Collections.emptyList();
             }
             LyricsConsensusEngine.Candidate r = this.queryGeniusLyrics(targetTitle, targetArtist, fetchId);
             if (r == null && !primaryArtist.isEmpty() && !primaryArtist.equals(targetArtist)) {
@@ -2091,46 +2091,79 @@ public class LyricsManager {
             if (r == null && !translitTitle.isEmpty() && (!translitTitle.equalsIgnoreCase(targetTitle) || !translitArtist.equalsIgnoreCase(targetArtist))) {
                 r = this.queryGeniusLyrics(translitTitle, translitArtist, fetchId);
             }
-            return r;
+            return r != null ? List.of(r) : Collections.emptyList();
         }, this.executor));
         if (!targetTitle.isEmpty() && !targetArtist.isEmpty()) {
             futures.add(CompletableFuture.supplyAsync(() -> {
                 if (fetchId != this.currentFetchId.get()) {
-                    return null;
+                    return Collections.emptyList();
                 }
                 LyricsConsensusEngine.Candidate r = this.queryLrclibGetCandidate(targetTitle, targetArtist, queryDurationSec, fetchId);
                 if (r == null && !primaryArtist.isEmpty() && !primaryArtist.equals(targetArtist)) {
                     r = this.queryLrclibGetCandidate(targetTitle, primaryArtist, queryDurationSec, fetchId);
                 }
-                return r;
+                if (r == null && !translitTitle.isEmpty() && !translitArtist.isEmpty() && (!translitTitle.equalsIgnoreCase(targetTitle) || !translitArtist.equalsIgnoreCase(targetArtist))) {
+                    r = this.queryLrclibGetCandidate(translitTitle, translitArtist, queryDurationSec, fetchId);
+                }
+                return r != null ? List.of(r) : Collections.emptyList();
             }, this.executor));
         }
         futures.add(CompletableFuture.supplyAsync(() -> {
             if (fetchId != this.currentFetchId.get()) {
-                return null;
+                return Collections.emptyList();
             }
-            LyricsConsensusEngine.Candidate r = null;
+            ArrayList<String[]> queries = new ArrayList<String[]>();
             if (!targetTitle.isEmpty() && !targetArtist.isEmpty()) {
-                r = this.wrapSyncedResult("LRCLIB_SYNCED", this.queryLrclibSearchSynced(targetArtist + " " + targetTitle, queryDurationSec, targetTitle, targetArtist, fetchId));
-                if (r == null && !primaryArtist.isEmpty() && !primaryArtist.equals(targetArtist)) {
-                    r = this.wrapSyncedResult("LRCLIB_SYNCED", this.queryLrclibSearchSynced(primaryArtist + " " + targetTitle, queryDurationSec, targetTitle, primaryArtist, fetchId));
+                String structUrl = "https://lrclib.net/api/search?track_name=" + URLEncoder.encode(targetTitle, StandardCharsets.UTF_8) + "&artist_name=" + URLEncoder.encode(targetArtist, StandardCharsets.UTF_8);
+                queries.add(new String[]{structUrl, targetTitle, targetArtist});
+                if (!primaryArtist.isEmpty() && !primaryArtist.equals(targetArtist)) {
+                    String primStructUrl = "https://lrclib.net/api/search?track_name=" + URLEncoder.encode(targetTitle, StandardCharsets.UTF_8) + "&artist_name=" + URLEncoder.encode(primaryArtist, StandardCharsets.UTF_8);
+                    queries.add(new String[]{primStructUrl, targetTitle, primaryArtist});
+                }
+                String qUrl = "https://lrclib.net/api/search?q=" + URLEncoder.encode(targetArtist + " " + targetTitle, StandardCharsets.UTF_8);
+                queries.add(new String[]{qUrl, targetTitle, targetArtist});
+            }
+            if (!targetTitle.isEmpty()) {
+                queries.add(new String[]{"https://lrclib.net/api/search?q=" + URLEncoder.encode(targetTitle, StandardCharsets.UTF_8), targetTitle, targetArtist});
+            }
+            if (!normTitle.isEmpty() && !normTitle.equalsIgnoreCase(targetTitle)) {
+                queries.add(new String[]{"https://lrclib.net/api/search?q=" + URLEncoder.encode(normTitle, StandardCharsets.UTF_8), normTitle, targetArtist});
+            }
+            if (!translitTitle.isEmpty() && (!translitTitle.equalsIgnoreCase(targetTitle) || !translitArtist.equalsIgnoreCase(targetArtist))) {
+                if (!translitArtist.isEmpty()) {
+                    queries.add(new String[]{"https://lrclib.net/api/search?track_name=" + URLEncoder.encode(translitTitle, StandardCharsets.UTF_8) + "&artist_name=" + URLEncoder.encode(translitArtist, StandardCharsets.UTF_8), translitTitle, translitArtist});
+                } else {
+                    queries.add(new String[]{"https://lrclib.net/api/search?q=" + URLEncoder.encode(translitTitle, StandardCharsets.UTF_8), translitTitle, ""});
                 }
             }
-            if (r == null && !targetTitle.isEmpty()) {
-                r = this.wrapSyncedResult("LRCLIB_SYNCED", this.queryLrclibSearchSynced(targetTitle, queryDurationSec, targetTitle, targetArtist, fetchId));
+            ArrayList<LyricsConsensusEngine.Candidate> results = new ArrayList<LyricsConsensusEngine.Candidate>();
+            LyricsConsensusEngine.Candidate plainBackup = null;
+            for (String[] qSpec : queries) {
+                if (fetchId != this.currentFetchId.get()) {
+                    break;
+                }
+                List<LyricsConsensusEngine.Candidate> batch = this.queryLrclibSearchCandidates(qSpec[0], queryDurationSec, qSpec[1], qSpec[2], fetchId);
+                boolean gotSynced = false;
+                for (LyricsConsensusEngine.Candidate bc : batch) {
+                    if (bc.isSynced) {
+                        results.add(bc);
+                        gotSynced = true;
+                    } else if (plainBackup == null) {
+                        plainBackup = bc;
+                    }
+                }
+                if (gotSynced) {
+                    break;
+                }
             }
-            if (r == null && !normTitle.isEmpty() && !normTitle.equalsIgnoreCase(targetTitle)) {
-                r = this.wrapSyncedResult("LRCLIB_SYNCED", this.queryLrclibSearchSynced(normTitle, queryDurationSec, normTitle, targetArtist, fetchId));
+            if (plainBackup != null) {
+                results.add(plainBackup);
             }
-            if (r == null && !translitTitle.isEmpty() && !translitTitle.equalsIgnoreCase(targetTitle)) {
-                String tQuery = !translitArtist.isEmpty() ? translitArtist + " " + translitTitle : translitTitle;
-                r = this.wrapSyncedResult("LRCLIB_SYNCED", this.queryLrclibSearchSynced(tQuery, queryDurationSec, translitTitle, translitArtist, fetchId));
-            }
-            return r;
+            return results;
         }, this.executor));
         futures.add(CompletableFuture.supplyAsync(() -> {
             if (fetchId != this.currentFetchId.get() || targetTitle.isEmpty() || targetArtist.isEmpty()) {
-                return null;
+                return Collections.emptyList();
             }
             LyricsConsensusEngine.Candidate r = this.wrapSyncedResult("NETEASE", this.queryNeteaseLyrics(targetArtist + " " + targetTitle, targetTitle, targetArtist, queryDurationSec, fetchId));
             if (r == null && !primaryArtist.isEmpty() && !primaryArtist.equals(targetArtist)) {
@@ -2139,11 +2172,14 @@ public class LyricsManager {
             if (r == null) {
                 r = this.wrapSyncedResult("NETEASE", this.queryNeteaseLyrics(targetTitle, targetTitle, targetArtist, queryDurationSec, fetchId));
             }
-            return r;
+            if (r == null && !translitTitle.isEmpty() && !translitArtist.isEmpty() && (!translitTitle.equalsIgnoreCase(targetTitle) || !translitArtist.equalsIgnoreCase(targetArtist))) {
+                r = this.wrapSyncedResult("NETEASE", this.queryNeteaseLyrics(translitArtist + " " + translitTitle, translitTitle, translitArtist, queryDurationSec, fetchId));
+            }
+            return r != null ? List.of(r) : Collections.emptyList();
         }, this.executor));
         futures.add(CompletableFuture.supplyAsync(() -> {
             if (fetchId != this.currentFetchId.get() || targetTitle.isEmpty() || targetArtist.isEmpty()) {
-                return null;
+                return Collections.emptyList();
             }
             LyricsConsensusEngine.Candidate r = this.wrapSyncedResult("KUGOU", this.queryKugouLyrics(targetArtist + " " + targetTitle, targetTitle, targetArtist, queryDurationSec, fetchId));
             if (r == null && !primaryArtist.isEmpty() && !primaryArtist.equals(targetArtist)) {
@@ -2152,11 +2188,14 @@ public class LyricsManager {
             if (r == null) {
                 r = this.wrapSyncedResult("KUGOU", this.queryKugouLyrics(targetTitle, targetTitle, targetArtist, queryDurationSec, fetchId));
             }
-            return r;
+            if (r == null && !translitTitle.isEmpty() && !translitArtist.isEmpty() && (!translitTitle.equalsIgnoreCase(targetTitle) || !translitArtist.equalsIgnoreCase(targetArtist))) {
+                r = this.wrapSyncedResult("KUGOU", this.queryKugouLyrics(translitArtist + " " + translitTitle, translitTitle, translitArtist, queryDurationSec, fetchId));
+            }
+            return r != null ? List.of(r) : Collections.emptyList();
         }, this.executor));
         futures.add(CompletableFuture.supplyAsync(() -> {
             if (fetchId != this.currentFetchId.get() || targetTitle.isEmpty() || targetArtist.isEmpty()) {
-                return null;
+                return Collections.emptyList();
             }
             LyricsConsensusEngine.Candidate r = this.wrapSyncedResult("QQMUSIC", this.queryQqMusicLyrics(targetArtist + " " + targetTitle, targetTitle, targetArtist, fetchId));
             if (r == null && !primaryArtist.isEmpty() && !primaryArtist.equals(targetArtist)) {
@@ -2165,57 +2204,58 @@ public class LyricsManager {
             if (r == null) {
                 r = this.wrapSyncedResult("QQMUSIC", this.queryQqMusicLyrics(targetTitle, targetTitle, targetArtist, fetchId));
             }
-            return r;
+            if (r == null && !translitTitle.isEmpty() && !translitArtist.isEmpty() && (!translitTitle.equalsIgnoreCase(targetTitle) || !translitArtist.equalsIgnoreCase(targetArtist))) {
+                r = this.wrapSyncedResult("QQMUSIC", this.queryQqMusicLyrics(translitArtist + " " + translitTitle, translitTitle, translitArtist, fetchId));
+            }
+            return r != null ? List.of(r) : Collections.emptyList();
         }, this.executor));
         futures.add(CompletableFuture.supplyAsync(() -> {
             if (fetchId != this.currentFetchId.get()) {
-                return null;
+                return Collections.emptyList();
             }
-            return this.queryLrclibSearchPlainCandidate((targetArtist + " " + targetTitle).trim(), queryDurationSec, targetTitle, targetArtist, fetchId);
-        }, this.executor));
-        futures.add(CompletableFuture.supplyAsync(() -> {
-            if (fetchId != this.currentFetchId.get()) {
-                return null;
-            }
-            return this.queryLyricsOvhCandidate(targetArtist, targetTitle, fetchId);
+            LyricsConsensusEngine.Candidate r = this.queryLyricsOvhCandidate(targetArtist, targetTitle, fetchId);
+            return r != null ? List.of(r) : Collections.emptyList();
         }, this.executor));
         List<LyricsConsensusEngine.Candidate> candidatePool = Collections.synchronizedList(new ArrayList());
         CountDownLatch latch = new CountDownLatch(1);
         AtomicInteger pending = new AtomicInteger(futures.size());
         AtomicInteger syncedArrivals = new AtomicInteger(0);
-        for (CompletableFuture<LyricsConsensusEngine.Candidate> completableFuture : futures) {
-            completableFuture.thenAccept((LyricsConsensusEngine.Candidate cand) -> {
-                if (cand != null) {
-                    if (cand.titleSim < 0.0 && !cand.matchedTitle.isEmpty() && !targetTitle.isEmpty()) {
-                        cand.titleSim = LyricsConsensusEngine.computeTitleSimilarity(targetTitle, cand.matchedTitle);
-                    }
-                    if (cand.artistSim < 0.0 && !cand.matchedArtist.isEmpty() && !targetArtist.isEmpty()) {
-                        cand.artistSim = LyricsConsensusEngine.computeArtistSimilarity(targetArtist, cand.matchedArtist);
-                    }
-                    if (!cand.matchedTitle.isEmpty() && !targetTitle.isEmpty() && LyricsConsensusEngine.hasVersionConflict(targetTitle, cand.matchedTitle)) {
-                        cand.versionConflict = true;
-                        cand.possibleMismatch = true;
-                    }
-                    candidatePool.add(cand);
-                    boolean isAsianFallback = "NETEASE".equalsIgnoreCase(cand.provider) || "KUGOU".equalsIgnoreCase(cand.provider) || "QQMUSIC".equalsIgnoreCase(cand.provider);
-                    long effDur = durationSec > 0L ? durationSec : this.lastFetchedDurationMs / 1000L;
-                    boolean candAutoTempo = (finalSpeedUp || finalSlowed) && cand.sourceDurationMs > 25000L && effDur > 25L
-                        && Math.abs(effDur * 1000L - cand.sourceDurationMs) > 12000L
-                        && (((double)(effDur * 1000L) / (double)cand.sourceDurationMs >= 0.68 && (double)(effDur * 1000L) / (double)cand.sourceDurationMs <= 0.91)
-                            || ((double)(effDur * 1000L) / (double)cand.sourceDurationMs >= 1.09 && (double)(effDur * 1000L) / (double)cand.sourceDurationMs <= 1.52));
-                    boolean durVerified = effDur <= 20L || cand.sourceDurationMs <= 20000L || Math.abs(effDur * 1000L - cand.sourceDurationMs) <= 8000L || candAutoTempo;
-                    boolean metaVerified = !targetTitle.isEmpty() && cand.titleSim >= 0.78
-                        && (!targetArtist.isEmpty() ? cand.artistSim >= 0.60 : LyricsConsensusEngine.isSpecificTitle(targetTitle));
-                    if (cand.isSynced && !cand.possibleMismatch && !cand.versionConflict && metaVerified && durVerified && cand.lines != null && !cand.lines.isEmpty() && !isAsianFallback) {
-                        if (syncedArrivals.incrementAndGet() == 1) {
-                            CompletableFuture.delayedExecutor(650L, TimeUnit.MILLISECONDS, this.executor).execute(latch::countDown);
+        for (CompletableFuture<List<LyricsConsensusEngine.Candidate>> completableFuture : futures) {
+            completableFuture.thenAccept((List<LyricsConsensusEngine.Candidate> cands) -> {
+                if (cands != null) {
+                    for (LyricsConsensusEngine.Candidate cand : cands) {
+                        if (cand == null) continue;
+                        if (cand.titleSim < 0.0 && !cand.matchedTitle.isEmpty() && !targetTitle.isEmpty()) {
+                            cand.titleSim = LyricsConsensusEngine.computeTitleSimilarity(targetTitle, cand.matchedTitle);
                         }
-                    }
-                    if (cand.isSynced && !isAsianFallback && !cand.versionConflict && !cand.possibleMismatch) {
-                        for (LyricsConsensusEngine.Candidate other : candidatePool) {
-                            if (cand == other || cand.provider.equalsIgnoreCase(other.provider) || other.versionConflict || !"GENIUS".equalsIgnoreCase(other.provider) && !other.isSynced || !(LyricsConsensusEngine.computePhraseOverlap(cand.phrases, other.phrases) >= 0.55)) continue;
-                            latch.countDown();
-                            break;
+                        if (cand.artistSim < 0.0 && !cand.matchedArtist.isEmpty() && !targetArtist.isEmpty()) {
+                            cand.artistSim = LyricsConsensusEngine.computeArtistSimilarity(targetArtist, cand.matchedArtist);
+                        }
+                        if (!cand.matchedTitle.isEmpty() && !targetTitle.isEmpty() && LyricsConsensusEngine.hasVersionConflict(targetTitle, cand.matchedTitle)) {
+                            cand.versionConflict = true;
+                            cand.possibleMismatch = true;
+                        }
+                        candidatePool.add(cand);
+                        boolean isAsianFallback = "NETEASE".equalsIgnoreCase(cand.provider) || "KUGOU".equalsIgnoreCase(cand.provider) || "QQMUSIC".equalsIgnoreCase(cand.provider);
+                        long effDur = durationSec > 0L ? durationSec : this.lastFetchedDurationMs / 1000L;
+                        boolean candAutoTempo = (finalSpeedUp || finalSlowed) && cand.sourceDurationMs > 25000L && effDur > 25L
+                            && Math.abs(effDur * 1000L - cand.sourceDurationMs) > 12000L
+                            && (((double)(effDur * 1000L) / (double)cand.sourceDurationMs >= 0.68 && (double)(effDur * 1000L) / (double)cand.sourceDurationMs <= 0.91)
+                                || ((double)(effDur * 1000L) / (double)cand.sourceDurationMs >= 1.09 && (double)(effDur * 1000L) / (double)cand.sourceDurationMs <= 1.52));
+                        boolean durVerified = effDur <= 20L || cand.sourceDurationMs <= 20000L || Math.abs(effDur * 1000L - cand.sourceDurationMs) <= 8000L || candAutoTempo;
+                        boolean metaVerified = !targetTitle.isEmpty() && cand.titleSim >= 0.78
+                            && (!targetArtist.isEmpty() ? cand.artistSim >= 0.60 : LyricsConsensusEngine.isSpecificTitle(targetTitle));
+                        if (cand.isSynced && !cand.possibleMismatch && !cand.versionConflict && metaVerified && durVerified && cand.lines != null && !cand.lines.isEmpty() && !isAsianFallback) {
+                            if (syncedArrivals.incrementAndGet() == 1) {
+                                CompletableFuture.delayedExecutor(650L, TimeUnit.MILLISECONDS, this.executor).execute(latch::countDown);
+                            }
+                        }
+                        if (cand.isSynced && !isAsianFallback && !cand.versionConflict && !cand.possibleMismatch) {
+                            for (LyricsConsensusEngine.Candidate other : candidatePool) {
+                                if (cand == other || cand.provider.equalsIgnoreCase(other.provider) || other.versionConflict || !"GENIUS".equalsIgnoreCase(other.provider) && !other.isSynced || !(LyricsConsensusEngine.computePhraseOverlap(cand.phrases, other.phrases) >= 0.55)) continue;
+                                latch.countDown();
+                                break;
+                            }
                         }
                     }
                 }
@@ -2571,7 +2611,13 @@ public class LyricsManager {
             if (results.isEmpty()) {
                 return null;
             }
-            int limit = Math.min(results.size(), 6);
+            int limit = Math.min(results.size(), 8);
+            ArrayList<JsonObject> rankedObjs = new ArrayList<JsonObject>();
+            ArrayList<Double> rankedScores = new ArrayList<Double>();
+            ArrayList<String> rankedTitles = new ArrayList<String>();
+            ArrayList<String> rankedArtists = new ArrayList<String>();
+            ArrayList<Long> rankedDurations = new ArrayList<Long>();
+            ArrayList<Boolean> rankedPossible = new ArrayList<Boolean>();
             for (int idx = 0; idx < limit; ++idx) {
                 if (fetchId != this.currentFetchId.get()) {
                     return null;
@@ -2579,21 +2625,16 @@ public class LyricsManager {
                 JsonElement elem = results.get(idx);
                 if (!elem.isJsonObject()) continue;
                 JsonObject trackObj = elem.getAsJsonObject();
-                if (idx > 0) {
-                    boolean hasLyrics = false;
-                    if (trackObj.has("lyricsInfo") && trackObj.get("lyricsInfo").isJsonObject()) {
-                        JsonObject li = trackObj.getAsJsonObject("lyricsInfo");
-                        if ((li.has("hasAvailableSyncLyrics") && li.get("hasAvailableSyncLyrics").isJsonPrimitive() && li.get("hasAvailableSyncLyrics").getAsBoolean()) ||
-                            (li.has("hasAvailableTextLyrics") && li.get("hasAvailableTextLyrics").isJsonPrimitive() && li.get("hasAvailableTextLyrics").getAsBoolean())) {
-                            hasLyrics = true;
-                        }
-                    }
-                    if (!hasLyrics && trackObj.has("lyricsAvailable") && trackObj.get("lyricsAvailable").isJsonPrimitive() && trackObj.get("lyricsAvailable").getAsBoolean()) {
-                        hasLyrics = true;
-                    }
-                    if (!hasLyrics) {
-                        continue;
-                    }
+                boolean hasSyncLyrics = false;
+                boolean hasTextLyrics = false;
+                if (trackObj.has("lyricsInfo") && trackObj.get("lyricsInfo").isJsonObject()) {
+                    JsonObject li = trackObj.getAsJsonObject("lyricsInfo");
+                    hasSyncLyrics = li.has("hasAvailableSyncLyrics") && li.get("hasAvailableSyncLyrics").isJsonPrimitive() && li.get("hasAvailableSyncLyrics").getAsBoolean();
+                    hasTextLyrics = li.has("hasAvailableTextLyrics") && li.get("hasAvailableTextLyrics").isJsonPrimitive() && li.get("hasAvailableTextLyrics").getAsBoolean();
+                }
+                boolean hasLyrics = hasSyncLyrics || hasTextLyrics || (trackObj.has("lyricsAvailable") && trackObj.get("lyricsAvailable").isJsonPrimitive() && trackObj.get("lyricsAvailable").getAsBoolean());
+                if (idx > 0 && !hasLyrics) {
+                    continue;
                 }
                 String foundTitle = trackObj.has("title") && trackObj.get("title").isJsonPrimitive() ? trackObj.get("title").getAsString() : "";
                 String foundArtist = "";
@@ -2646,13 +2687,38 @@ public class LyricsManager {
                         continue;
                     }
                 }
-                boolean possibleMismatch = sim < 0.78 || (artistName != null && !artistName.isBlank() && bestArtistSim >= 0.0 && bestArtistSim < 0.50);
                 if (!trackObj.has("id") || !trackObj.get("id").isJsonPrimitive()) {
                     continue;
                 }
+                boolean possibleMismatch = sim < 0.78 || (artistName != null && !artistName.isBlank() && bestArtistSim >= 0.0 && bestArtistSim < 0.50);
+                double trackRank = sim * 2.0 + (bestArtistSim >= 0.0 ? bestArtistSim * 1.5 : 0.8) + (hasSyncLyrics ? 3.0 : (hasTextLyrics ? 1.0 : 0.0)) - (durDiffSec >= 0L ? Math.min(1.2, (double)durDiffSec * 0.1) : 0.0);
+                int ins = rankedScores.size();
+                for (int ri = 0; ri < rankedScores.size(); ++ri) {
+                    if (trackRank > rankedScores.get(ri)) {
+                        ins = ri;
+                        break;
+                    }
+                }
+                rankedScores.add(ins, trackRank);
+                rankedObjs.add(ins, trackObj);
+                rankedTitles.add(ins, foundTitle);
+                rankedArtists.add(ins, combinedArtist);
+                rankedDurations.add(ins, trackDurationMs);
+                rankedPossible.add(ins, possibleMismatch);
+            }
+            int tryCount = Math.min(2, rankedObjs.size());
+            for (int rIdx = 0; rIdx < tryCount; ++rIdx) {
+                if (fetchId != this.currentFetchId.get()) {
+                    return null;
+                }
+                JsonObject trackObj = rankedObjs.get(rIdx);
+                String foundTitle = rankedTitles.get(rIdx);
+                String combinedArtist = rankedArtists.get(rIdx);
+                long trackDurationMs = rankedDurations.get(rIdx);
+                boolean possibleMismatch = rankedPossible.get(rIdx);
                 String trackId = trackObj.get("id").getAsString();
 
-                FetchResult lrcRes = this.fetchYandexLrcLyrics(trackId, foundArtist.isEmpty() ? artistName : foundArtist, foundTitle.isEmpty() ? trackName : foundTitle, fetchId, possibleMismatch);
+                FetchResult lrcRes = this.fetchYandexLrcLyrics(trackId, combinedArtist.isEmpty() ? artistName : combinedArtist, foundTitle.isEmpty() ? trackName : foundTitle, fetchId, possibleMismatch);
                 if (lrcRes != null && lrcRes.lines() != null && !lrcRes.lines().isEmpty()) {
                     return new FetchResult(lrcRes.lines(), lrcRes.possibleMismatch(), lrcRes.isRealSync(), trackDurationMs, lrcRes.hasEnhancedWords(), foundTitle, combinedArtist);
                 }
@@ -2842,7 +2908,7 @@ public class LyricsManager {
         try {
             List<LyricLine> lines;
             JsonObject lrc;
-            String searchUrl = "https://music.163.com/api/search/get?s=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&type=1&offset=0&total=true&limit=5";
+            String searchUrl = "https://music.163.com/api/search/get?s=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&type=1&offset=0&total=true&limit=8";
             Map<String, String> headers = Map.of("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Referer", "https://music.163.com/");
             String searchResp = LyricsManager.httpGet(searchUrl, headers, 2500);
             if (searchResp == null) {
@@ -2867,11 +2933,11 @@ public class LyricsManager {
             if (songs.isEmpty()) {
                 return null;
             }
-            JsonObject bestSong = null;
-            String bestName = "";
-            String bestArtist = "";
-            double bestScore = 0.0;
-            double bestArtistSim = -1.0;
+            ArrayList<JsonObject> topSongs = new ArrayList<JsonObject>();
+            ArrayList<String> topNames = new ArrayList<String>();
+            ArrayList<String> topArtists = new ArrayList<String>();
+            ArrayList<Double> topScores = new ArrayList<Double>();
+            ArrayList<Double> topArtistSims = new ArrayList<Double>();
             for (JsonElement se : songs) {
                 if (!se.isJsonObject()) continue;
                 JsonObject sObj = se.getAsJsonObject();
@@ -2910,52 +2976,67 @@ public class LyricsManager {
                 }
                 if (aSim < 0.45) continue;
                 double combined = aSim >= 0.0 ? (tSim * 0.62 + aSim * 0.38) : tSim;
-                if (!(combined > bestScore)) continue;
-                bestScore = combined;
-                bestSong = sObj;
-                bestName = name;
-                bestArtist = candArtist;
-                bestArtistSim = aSim;
-            }
-            if (bestSong == null || bestScore < 0.68 || !bestSong.has("id") || !bestSong.get("id").isJsonPrimitive() || !bestSong.getAsJsonPrimitive("id").isNumber()) {
-                return null;
-            }
-            boolean possibleMismatch = bestScore < 0.76 || (targetArtist != null && !targetArtist.isBlank() && bestArtistSim < 0.50);
-            long songId = bestSong.getAsJsonPrimitive("id").getAsLong();
-            long songDurMs = bestSong.has("duration") && bestSong.get("duration").isJsonPrimitive() && bestSong.getAsJsonPrimitive("duration").isNumber() ? bestSong.getAsJsonPrimitive("duration").getAsLong() : 0L;
-            String lyricUrl = "https://music.163.com/api/song/lyric?os=pc&id=" + songId + "&lv=-1&kv=-1&tv=-1&yv=-1";
-            String lyricResp = LyricsManager.httpGet(lyricUrl, headers, 2500);
-            if (lyricResp == null) {
-                return null;
-            }
-            if (fetchId != this.currentFetchId.get()) {
-                return null;
-            }
-            JsonElement lyricEl = JsonParser.parseString((String)lyricResp);
-            if (lyricEl != null && lyricEl.isJsonObject()) {
-                JsonObject lyricJson = lyricEl.getAsJsonObject();
-                if (lyricJson.has("yrc") && lyricJson.get("yrc").isJsonObject()) {
-                    JsonObject yrc = lyricJson.getAsJsonObject("yrc");
-                    if (yrc.has("lyric") && yrc.get("lyric").isJsonPrimitive()) {
-                        List<LyricLine> kLines = this.parseNeteaseKaraokeLrc(yrc.get("lyric").getAsString());
-                        if (!kLines.isEmpty()) {
-                            return new FetchResult(kLines, possibleMismatch, true, songDurMs, true, bestName, bestArtist);
-                        }
+                if (combined < 0.68 || !sObj.has("id") || !sObj.get("id").isJsonPrimitive() || !sObj.getAsJsonPrimitive("id").isNumber()) continue;
+                int ins = topScores.size();
+                for (int ri = 0; ri < topScores.size(); ++ri) {
+                    if (combined > topScores.get(ri)) {
+                        ins = ri;
+                        break;
                     }
                 }
-                if (lyricJson.has("klyric") && lyricJson.get("klyric").isJsonObject()) {
-                    JsonObject klyric = lyricJson.getAsJsonObject("klyric");
-                    if (klyric.has("lyric") && klyric.get("lyric").isJsonPrimitive()) {
-                        List<LyricLine> kLines = this.parseNeteaseKaraokeLrc(klyric.get("lyric").getAsString());
-                        if (!kLines.isEmpty()) {
-                            return new FetchResult(kLines, possibleMismatch, true, songDurMs, true, bestName, bestArtist);
+                topScores.add(ins, combined);
+                topSongs.add(ins, sObj);
+                topNames.add(ins, name);
+                topArtists.add(ins, candArtist);
+                topArtistSims.add(ins, aSim);
+            }
+            int tryLimit = Math.min(2, topSongs.size());
+            for (int rIdx = 0; rIdx < tryLimit; ++rIdx) {
+                if (fetchId != this.currentFetchId.get()) {
+                    return null;
+                }
+                JsonObject bestSong = topSongs.get(rIdx);
+                String bestName = topNames.get(rIdx);
+                String bestArtist = topArtists.get(rIdx);
+                double bestScore = topScores.get(rIdx);
+                double bestArtistSim = topArtistSims.get(rIdx);
+                boolean possibleMismatch = bestScore < 0.76 || (targetArtist != null && !targetArtist.isBlank() && bestArtistSim < 0.50);
+                long songId = bestSong.getAsJsonPrimitive("id").getAsLong();
+                long songDurMs = bestSong.has("duration") && bestSong.get("duration").isJsonPrimitive() && bestSong.getAsJsonPrimitive("duration").isNumber() ? bestSong.getAsJsonPrimitive("duration").getAsLong() : 0L;
+                String lyricUrl = "https://music.163.com/api/song/lyric?os=pc&id=" + songId + "&lv=-1&kv=-1&tv=-1&yv=-1";
+                String lyricResp = LyricsManager.httpGet(lyricUrl, headers, 2500);
+                if (lyricResp == null) {
+                    continue;
+                }
+                if (fetchId != this.currentFetchId.get()) {
+                    return null;
+                }
+                JsonElement lyricEl = JsonParser.parseString((String)lyricResp);
+                if (lyricEl != null && lyricEl.isJsonObject()) {
+                    JsonObject lyricJson = lyricEl.getAsJsonObject();
+                    if (lyricJson.has("yrc") && lyricJson.get("yrc").isJsonObject()) {
+                        JsonObject yrc = lyricJson.getAsJsonObject("yrc");
+                        if (yrc.has("lyric") && yrc.get("lyric").isJsonPrimitive()) {
+                            List<LyricLine> kLines = this.parseNeteaseKaraokeLrc(yrc.get("lyric").getAsString());
+                            if (!kLines.isEmpty()) {
+                                return new FetchResult(kLines, possibleMismatch, true, songDurMs, true, bestName, bestArtist);
+                            }
                         }
                     }
-                }
-                if (lyricJson.has("lrc") && lyricJson.get("lrc").isJsonObject() && (lrc = lyricJson.getAsJsonObject("lrc")).has("lyric") && lrc.get("lyric").isJsonPrimitive()) {
-                    String rawLrc = lrc.get("lyric").getAsString();
-                    if (!(lines = this.parseLrc(rawLrc)).isEmpty()) {
-                        return new FetchResult(lines, possibleMismatch, true, songDurMs, ENHANCED_TAG_STRIP_PATTERN.matcher(rawLrc).find(), bestName, bestArtist);
+                    if (lyricJson.has("klyric") && lyricJson.get("klyric").isJsonObject()) {
+                        JsonObject klyric = lyricJson.getAsJsonObject("klyric");
+                        if (klyric.has("lyric") && klyric.get("lyric").isJsonPrimitive()) {
+                            List<LyricLine> kLines = this.parseNeteaseKaraokeLrc(klyric.get("lyric").getAsString());
+                            if (!kLines.isEmpty()) {
+                                return new FetchResult(kLines, possibleMismatch, true, songDurMs, true, bestName, bestArtist);
+                            }
+                        }
+                    }
+                    if (lyricJson.has("lrc") && lyricJson.get("lrc").isJsonObject() && (lrc = lyricJson.getAsJsonObject("lrc")).has("lyric") && lrc.get("lyric").isJsonPrimitive()) {
+                        String rawLrc = lrc.get("lyric").getAsString();
+                        if (!(lines = this.parseLrc(rawLrc)).isEmpty()) {
+                            return new FetchResult(lines, possibleMismatch, true, songDurMs, ENHANCED_TAG_STRIP_PATTERN.matcher(rawLrc).find(), bestName, bestArtist);
+                        }
                     }
                 }
             }
@@ -3051,7 +3132,7 @@ public class LyricsManager {
             return null;
         }
         try {
-            String searchUrl = "http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&page=1&pagesize=5";
+            String searchUrl = "http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&page=1&pagesize=8";
             Map<String, String> headers = Map.of("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
             String searchResp = LyricsManager.httpGet(searchUrl, headers, 2500);
             if (searchResp == null || fetchId != this.currentFetchId.get()) {
@@ -3073,11 +3154,11 @@ public class LyricsManager {
             if (infos.isEmpty()) {
                 return null;
             }
-            JsonObject bestSong = null;
-            String bestName = "";
-            String bestArtist = "";
-            double bestScore = 0.0;
-            double bestArtistSim = -1.0;
+            ArrayList<JsonObject> topSongs = new ArrayList<JsonObject>();
+            ArrayList<String> topNames = new ArrayList<String>();
+            ArrayList<String> topArtists = new ArrayList<String>();
+            ArrayList<Double> topScores = new ArrayList<Double>();
+            ArrayList<Double> topArtistSims = new ArrayList<Double>();
             for (JsonElement elem : infos) {
                 if (!elem.isJsonObject()) continue;
                 JsonObject sObj = elem.getAsJsonObject();
@@ -3094,66 +3175,80 @@ public class LyricsManager {
                     continue;
                 }
                 double combined = aSim >= 0.0 ? (tSim * 0.62 + aSim * 0.38) : tSim;
-                if (combined > bestScore) {
-                    bestScore = combined;
-                    bestSong = sObj;
-                    bestName = songName;
-                    bestArtist = singerName;
-                    bestArtistSim = aSim;
-                }
-            }
-            if (bestSong == null || bestScore < 0.68 || !bestSong.has("hash") || !bestSong.get("hash").isJsonPrimitive()) {
-                return null;
-            }
-            String hash = bestSong.get("hash").getAsString();
-            long songDurSec = bestSong.has("duration") && bestSong.get("duration").isJsonPrimitive() && bestSong.getAsJsonPrimitive("duration").isNumber() ? bestSong.getAsJsonPrimitive("duration").getAsLong() : 0L;
-            long songDurMs = songDurSec * 1000L;
-            boolean possibleMismatch = bestScore < 0.76 || (targetArtist != null && !targetArtist.isBlank() && bestArtistSim < 0.50);
-            String candUrl = "http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=" + URLEncoder.encode(targetTitle, StandardCharsets.UTF_8) + "&duration=" + songDurMs + "&hash=" + URLEncoder.encode(hash, StandardCharsets.UTF_8);
-            String candResp = LyricsManager.httpGet(candUrl, headers, 2500);
-            if (candResp == null || fetchId != this.currentFetchId.get()) {
-                return null;
-            }
-            JsonElement candEl = JsonParser.parseString(candResp);
-            if (candEl == null || !candEl.isJsonObject()) {
-                return null;
-            }
-            JsonObject candJson = candEl.getAsJsonObject();
-            if (!candJson.has("candidates") || !candJson.get("candidates").isJsonArray()) {
-                return null;
-            }
-            JsonArray candidates = candJson.getAsJsonArray("candidates");
-            int limit = Math.min(candidates.size(), 2);
-            for (int idx = 0; idx < limit; ++idx) {
-                if (!candidates.get(idx).isJsonObject()) continue;
-                JsonObject cObj = candidates.get(idx).getAsJsonObject();
-                String candId = cObj.has("id") && cObj.get("id").isJsonPrimitive() ? cObj.get("id").getAsString() : "";
-                String accessKey = cObj.has("accesskey") && cObj.get("accesskey").isJsonPrimitive() ? cObj.get("accesskey").getAsString() : "";
-                if (candId.isEmpty() || accessKey.isEmpty()) continue;
-                String krcDlUrl = "http://lyrics.kugou.com/download?ver=1&client=pc&id=" + URLEncoder.encode(candId, StandardCharsets.UTF_8) + "&accesskey=" + URLEncoder.encode(accessKey, StandardCharsets.UTF_8) + "&fmt=krc&charset=utf8";
-                String krcDlResp = LyricsManager.httpGet(krcDlUrl, headers, 2500);
-                if (krcDlResp != null && fetchId == this.currentFetchId.get()) {
-                    JsonElement kdlEl = JsonParser.parseString(krcDlResp);
-                    if (kdlEl != null && kdlEl.isJsonObject() && kdlEl.getAsJsonObject().has("content") && kdlEl.getAsJsonObject().get("content").isJsonPrimitive()) {
-                        String decodedKrc = LyricsManager.decodeKugouKrc(kdlEl.getAsJsonObject().get("content").getAsString());
-                        List<LyricLine> kLines = this.parseNeteaseKaraokeLrc(decodedKrc);
-                        if (!kLines.isEmpty()) {
-                            return new FetchResult(kLines, possibleMismatch, true, songDurMs, true, bestName, bestArtist);
-                        }
+                if (combined < 0.68 || !sObj.has("hash") || !sObj.get("hash").isJsonPrimitive()) continue;
+                int ins = topScores.size();
+                for (int ri = 0; ri < topScores.size(); ++ri) {
+                    if (combined > topScores.get(ri)) {
+                        ins = ri;
+                        break;
                     }
                 }
+                topScores.add(ins, combined);
+                topSongs.add(ins, sObj);
+                topNames.add(ins, songName);
+                topArtists.add(ins, singerName);
+                topArtistSims.add(ins, aSim);
+            }
+            int tryLimit = Math.min(2, topSongs.size());
+            for (int rIdx = 0; rIdx < tryLimit; ++rIdx) {
                 if (fetchId != this.currentFetchId.get()) {
                     return null;
                 }
-                String lrcDlUrl = "http://lyrics.kugou.com/download?ver=1&client=pc&id=" + URLEncoder.encode(candId, StandardCharsets.UTF_8) + "&accesskey=" + URLEncoder.encode(accessKey, StandardCharsets.UTF_8) + "&fmt=lrc&charset=utf8";
-                String lrcDlResp = LyricsManager.httpGet(lrcDlUrl, headers, 2500);
-                if (lrcDlResp != null && fetchId == this.currentFetchId.get()) {
-                    JsonElement ldlEl = JsonParser.parseString(lrcDlResp);
-                    if (ldlEl != null && ldlEl.isJsonObject() && ldlEl.getAsJsonObject().has("content") && ldlEl.getAsJsonObject().get("content").isJsonPrimitive()) {
-                        String rawLrc = new String(Base64.getDecoder().decode(ldlEl.getAsJsonObject().get("content").getAsString().trim()), StandardCharsets.UTF_8);
-                        List<LyricLine> lLines = this.parseLrc(LyricsManager.unescapeHtmlEntities(rawLrc));
-                        if (!lLines.isEmpty()) {
-                            return new FetchResult(lLines, possibleMismatch, true, songDurMs, false, bestName, bestArtist);
+                JsonObject bestSong = topSongs.get(rIdx);
+                String bestName = topNames.get(rIdx);
+                String bestArtist = topArtists.get(rIdx);
+                double bestScore = topScores.get(rIdx);
+                double bestArtistSim = topArtistSims.get(rIdx);
+                String hash = bestSong.get("hash").getAsString();
+                long songDurSec = bestSong.has("duration") && bestSong.get("duration").isJsonPrimitive() && bestSong.getAsJsonPrimitive("duration").isNumber() ? bestSong.getAsJsonPrimitive("duration").getAsLong() : 0L;
+                long songDurMs = songDurSec * 1000L;
+                boolean possibleMismatch = bestScore < 0.76 || (targetArtist != null && !targetArtist.isBlank() && bestArtistSim < 0.50);
+                String candUrl = "http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=" + URLEncoder.encode(targetTitle, StandardCharsets.UTF_8) + "&duration=" + songDurMs + "&hash=" + URLEncoder.encode(hash, StandardCharsets.UTF_8);
+                String candResp = LyricsManager.httpGet(candUrl, headers, 2500);
+                if (candResp == null || fetchId != this.currentFetchId.get()) {
+                    continue;
+                }
+                JsonElement candEl = JsonParser.parseString(candResp);
+                if (candEl == null || !candEl.isJsonObject()) {
+                    continue;
+                }
+                JsonObject candJson = candEl.getAsJsonObject();
+                if (!candJson.has("candidates") || !candJson.get("candidates").isJsonArray()) {
+                    continue;
+                }
+                JsonArray candidates = candJson.getAsJsonArray("candidates");
+                int limit = Math.min(candidates.size(), 2);
+                for (int idx = 0; idx < limit; ++idx) {
+                    if (!candidates.get(idx).isJsonObject()) continue;
+                    JsonObject cObj = candidates.get(idx).getAsJsonObject();
+                    String candId = cObj.has("id") && cObj.get("id").isJsonPrimitive() ? cObj.get("id").getAsString() : "";
+                    String accessKey = cObj.has("accesskey") && cObj.get("accesskey").isJsonPrimitive() ? cObj.get("accesskey").getAsString() : "";
+                    if (candId.isEmpty() || accessKey.isEmpty()) continue;
+                    String krcDlUrl = "http://lyrics.kugou.com/download?ver=1&client=pc&id=" + URLEncoder.encode(candId, StandardCharsets.UTF_8) + "&accesskey=" + URLEncoder.encode(accessKey, StandardCharsets.UTF_8) + "&fmt=krc&charset=utf8";
+                    String krcDlResp = LyricsManager.httpGet(krcDlUrl, headers, 2500);
+                    if (krcDlResp != null && fetchId == this.currentFetchId.get()) {
+                        JsonElement kdlEl = JsonParser.parseString(krcDlResp);
+                        if (kdlEl != null && kdlEl.isJsonObject() && kdlEl.getAsJsonObject().has("content") && kdlEl.getAsJsonObject().get("content").isJsonPrimitive()) {
+                            String decodedKrc = LyricsManager.decodeKugouKrc(kdlEl.getAsJsonObject().get("content").getAsString());
+                            List<LyricLine> kLines = this.parseNeteaseKaraokeLrc(decodedKrc);
+                            if (!kLines.isEmpty()) {
+                                return new FetchResult(kLines, possibleMismatch, true, songDurMs, true, bestName, bestArtist);
+                            }
+                        }
+                    }
+                    if (fetchId != this.currentFetchId.get()) {
+                        return null;
+                    }
+                    String lrcDlUrl = "http://lyrics.kugou.com/download?ver=1&client=pc&id=" + URLEncoder.encode(candId, StandardCharsets.UTF_8) + "&accesskey=" + URLEncoder.encode(accessKey, StandardCharsets.UTF_8) + "&fmt=lrc&charset=utf8";
+                    String lrcDlResp = LyricsManager.httpGet(lrcDlUrl, headers, 2500);
+                    if (lrcDlResp != null && fetchId == this.currentFetchId.get()) {
+                        JsonElement ldlEl = JsonParser.parseString(lrcDlResp);
+                        if (ldlEl != null && ldlEl.isJsonObject() && ldlEl.getAsJsonObject().has("content") && ldlEl.getAsJsonObject().get("content").isJsonPrimitive()) {
+                            String rawLrc = new String(Base64.getDecoder().decode(ldlEl.getAsJsonObject().get("content").getAsString().trim()), StandardCharsets.UTF_8);
+                            List<LyricLine> lLines = this.parseLrc(LyricsManager.unescapeHtmlEntities(rawLrc));
+                            if (!lLines.isEmpty()) {
+                                return new FetchResult(lLines, possibleMismatch, true, songDurMs, false, bestName, bestArtist);
+                            }
                         }
                     }
                 }
@@ -3232,11 +3327,11 @@ public class LyricsManager {
             if (items.isEmpty()) {
                 return null;
             }
-            String bestMid = null;
-            String bestName = "";
-            String bestArtist = "";
-            double bestScore = 0.0;
-            double bestArtistSim = -1.0;
+            ArrayList<String> topMids = new ArrayList<String>();
+            ArrayList<String> topNames = new ArrayList<String>();
+            ArrayList<String> topArtists = new ArrayList<String>();
+            ArrayList<Double> topScores = new ArrayList<Double>();
+            ArrayList<Double> topArtistSims = new ArrayList<Double>();
             for (JsonElement elem : items) {
                 if (!elem.isJsonObject()) continue;
                 JsonObject sObj = elem.getAsJsonObject();
@@ -3249,34 +3344,48 @@ public class LyricsManager {
                 double aSim = targetArtist != null && !targetArtist.isBlank() ? LyricsConsensusEngine.computeArtistSimilarity(targetArtist, singer) : -1.0;
                 if (targetArtist == null || targetArtist.isBlank() || aSim < 0.45) continue;
                 double combined = aSim >= 0.0 ? (tSim * 0.60 + aSim * 0.40) : tSim;
-                if (combined > bestScore) {
-                    bestScore = combined;
-                    bestMid = mid;
-                    bestName = name;
-                    bestArtist = singer;
-                    bestArtistSim = aSim;
+                if (combined < 0.68) continue;
+                int ins = topScores.size();
+                for (int ri = 0; ri < topScores.size(); ++ri) {
+                    if (combined > topScores.get(ri)) {
+                        ins = ri;
+                        break;
+                    }
                 }
+                topScores.add(ins, combined);
+                topMids.add(ins, mid);
+                topNames.add(ins, name);
+                topArtists.add(ins, singer);
+                topArtistSims.add(ins, aSim);
             }
-            if (bestMid == null || bestScore < 0.68) {
-                return null;
-            }
-            boolean possibleMismatch = bestScore < 0.76 || (targetArtist != null && !targetArtist.isBlank() && bestArtistSim < 0.50);
-            String lyricUrl = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=" + URLEncoder.encode(bestMid, StandardCharsets.UTF_8) + "&format=json&nobase64=0";
-            String lyricResp = LyricsManager.httpGet(lyricUrl, headers, 2500);
-            if (lyricResp == null || fetchId != this.currentFetchId.get()) {
-                return null;
-            }
-            JsonElement lEl = JsonParser.parseString(lyricResp);
-            if (lEl == null || !lEl.isJsonObject()) {
-                return null;
-            }
-            JsonObject lJson = lEl.getAsJsonObject();
-            if (lJson.has("lyric") && lJson.get("lyric").isJsonPrimitive()) {
-                String decodedLrc = new String(Base64.getDecoder().decode(lJson.get("lyric").getAsString().trim()), StandardCharsets.UTF_8);
-                decodedLrc = LyricsManager.unescapeHtmlEntities(decodedLrc);
-                List<LyricLine> lines = this.parseLrc(decodedLrc);
-                if (!lines.isEmpty()) {
-                    return new FetchResult(lines, possibleMismatch, true, 0L, ENHANCED_TAG_STRIP_PATTERN.matcher(decodedLrc).find(), bestName, bestArtist);
+            int tryLimit = Math.min(2, topMids.size());
+            for (int rIdx = 0; rIdx < tryLimit; ++rIdx) {
+                if (fetchId != this.currentFetchId.get()) {
+                    return null;
+                }
+                String bestMid = topMids.get(rIdx);
+                String bestName = topNames.get(rIdx);
+                String bestArtist = topArtists.get(rIdx);
+                double bestScore = topScores.get(rIdx);
+                double bestArtistSim = topArtistSims.get(rIdx);
+                boolean possibleMismatch = bestScore < 0.76 || (targetArtist != null && !targetArtist.isBlank() && bestArtistSim < 0.50);
+                String lyricUrl = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=" + URLEncoder.encode(bestMid, StandardCharsets.UTF_8) + "&format=json&nobase64=0";
+                String lyricResp = LyricsManager.httpGet(lyricUrl, headers, 2500);
+                if (lyricResp == null || fetchId != this.currentFetchId.get()) {
+                    continue;
+                }
+                JsonElement lEl = JsonParser.parseString(lyricResp);
+                if (lEl == null || !lEl.isJsonObject()) {
+                    continue;
+                }
+                JsonObject lJson = lEl.getAsJsonObject();
+                if (lJson.has("lyric") && lJson.get("lyric").isJsonPrimitive()) {
+                    String decodedLrc = new String(Base64.getDecoder().decode(lJson.get("lyric").getAsString().trim()), StandardCharsets.UTF_8);
+                    decodedLrc = LyricsManager.unescapeHtmlEntities(decodedLrc);
+                    List<LyricLine> lines = this.parseLrc(decodedLrc);
+                    if (!lines.isEmpty()) {
+                        return new FetchResult(lines, possibleMismatch, true, 0L, ENHANCED_TAG_STRIP_PATTERN.matcher(decodedLrc).find(), bestName, bestArtist);
+                    }
                 }
             }
         } catch (Exception ignored) {
@@ -3545,6 +3654,88 @@ public class LyricsManager {
 
         }
         return null;
+    }
+
+    private List<LyricsConsensusEngine.Candidate> queryLrclibSearchCandidates(String url, long durationSec, String targetTitle, String targetArtist, long fetchId) {
+        if (fetchId != this.currentFetchId.get() || url == null || url.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            Map<String, String> headers = Map.of("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36");
+            String resp = LyricsManager.httpGet(url, headers, 4500);
+            if (resp == null || fetchId != this.currentFetchId.get()) {
+                return Collections.emptyList();
+            }
+            JsonElement el = JsonParser.parseString(resp);
+            if (el == null || !el.isJsonArray()) {
+                return Collections.emptyList();
+            }
+            JsonArray arr = el.getAsJsonArray();
+            if (arr.isEmpty()) {
+                return Collections.emptyList();
+            }
+            ArrayList<JsonObject> syncedObjs = new ArrayList<JsonObject>();
+            ArrayList<Integer> syncedScores = new ArrayList<Integer>();
+            JsonObject bestPlainObj = null;
+            int bestPlainScore = 240;
+            for (JsonElement elem : arr) {
+                if (!elem.isJsonObject()) continue;
+                JsonObject obj = elem.getAsJsonObject();
+                int score = this.calculateMatchScore(obj, durationSec, targetTitle, targetArtist);
+                if (score > 220 && obj.has("syncedLyrics") && obj.get("syncedLyrics").isJsonPrimitive()) {
+                    String rawSynced = obj.get("syncedLyrics").getAsString();
+                    int sortScore = ENHANCED_TAG_STRIP_PATTERN.matcher(rawSynced).find() ? (score + 25) : score;
+                    int insertAt = syncedScores.size();
+                    for (int k = 0; k < syncedScores.size(); ++k) {
+                        if (sortScore > syncedScores.get(k)) {
+                            insertAt = k;
+                            break;
+                        }
+                    }
+                    syncedScores.add(insertAt, sortScore);
+                    syncedObjs.add(insertAt, obj);
+                }
+                if (score > bestPlainScore && obj.has("plainLyrics") && obj.get("plainLyrics").isJsonPrimitive()) {
+                    String rawPlain = obj.get("plainLyrics").getAsString();
+                    if (!rawPlain.isBlank()) {
+                        bestPlainScore = score;
+                        bestPlainObj = obj;
+                    }
+                }
+            }
+            ArrayList<LyricsConsensusEngine.Candidate> out = new ArrayList<LyricsConsensusEngine.Candidate>(2);
+            for (int k = 0; k < syncedObjs.size(); ++k) {
+                JsonObject candObj = syncedObjs.get(k);
+                int metaScore = this.calculateMatchScore(candObj, durationSec, targetTitle, targetArtist);
+                String rawSynced = candObj.get("syncedLyrics").getAsString();
+                List<LyricLine> lines = this.parseLrc(rawSynced);
+                if (lines.isEmpty()) continue;
+                String candTitle = candObj.has("trackName") && candObj.get("trackName").isJsonPrimitive() ? candObj.get("trackName").getAsString() : targetTitle;
+                String candArtist = candObj.has("artistName") && candObj.get("artistName").isJsonPrimitive() ? candObj.get("artistName").getAsString() : targetArtist;
+                long srcDurMs = candObj.has("duration") && candObj.get("duration").isJsonPrimitive() && candObj.getAsJsonPrimitive("duration").isNumber()
+                    ? Math.round(candObj.getAsJsonPrimitive("duration").getAsDouble() * 1000.0)
+                    : 0L;
+                boolean enhanced = ENHANCED_TAG_STRIP_PATTERN.matcher(rawSynced).find();
+                LyricsConsensusEngine.Candidate syncCand = new LyricsConsensusEngine.Candidate("LRCLIB_SYNCED", lines, null, true, srcDurMs, enhanced, candTitle, candArtist);
+                syncCand.possibleMismatch = metaScore < 270;
+                out.add(syncCand);
+                break;
+            }
+            if (bestPlainObj != null) {
+                String plain = bestPlainObj.get("plainLyrics").getAsString();
+                if (!plain.isBlank()) {
+                    String candTitle = bestPlainObj.has("trackName") && bestPlainObj.get("trackName").isJsonPrimitive() ? bestPlainObj.get("trackName").getAsString() : targetTitle;
+                    String candArtist = bestPlainObj.has("artistName") && bestPlainObj.get("artistName").isJsonPrimitive() ? bestPlainObj.get("artistName").getAsString() : targetArtist;
+                    long srcDurMs = bestPlainObj.has("duration") && bestPlainObj.get("duration").isJsonPrimitive() && bestPlainObj.getAsJsonPrimitive("duration").isNumber()
+                        ? Math.round(bestPlainObj.getAsJsonPrimitive("duration").getAsDouble() * 1000.0)
+                        : 0L;
+                    out.add(new LyricsConsensusEngine.Candidate("LRCLIB_PLAIN", null, plain, false, srcDurMs, false, candTitle, candArtist));
+                }
+            }
+            return out;
+        } catch (Exception ignored) {
+            return Collections.emptyList();
+        }
     }
 
     private FetchResult queryLrclibSearchSynced(String query, long durationSec, String targetTitle, String targetArtist, long fetchId) {

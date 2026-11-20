@@ -1,5 +1,6 @@
 package com.example.yandexmusichud.hud;
 
+import com.example.yandexmusichud.config.HudConfig;
 import net.minecraft.class_2561;
 import net.minecraft.class_327;
 import net.minecraft.class_332;
@@ -50,6 +51,27 @@ public class ModernTextFieldWidget extends class_342 {
         int y = this.method_46427();
         int w = this.method_25368();
         int h = this.method_25364();
+
+        if (HudConfig.INSTANCE != null && HudConfig.INSTANCE.cleanSettingsUi) {
+            int cleanBg = focused ? 0xFA121928 : (hovered ? 0xF6101622 : 0xF20C111B);
+            MusicHudRenderer.renderRoundedRect(context, x, y, w, h, 5, cleanBg);
+            int cleanBorder = focused ? 0xCC38BDF8 : (hovered ? 0x6694A3B8 : 0x3894A3B8);
+            MusicHudRenderer.renderRoundedBorder(context, x, y, w, h, 5, cleanBorder, cleanBorder);
+
+            int padX = 7;
+            int padY = Math.max(0, (h - 8) / 2);
+            context.method_51448().pushMatrix();
+            context.method_51448().translate((float)padX, (float)padY);
+            super.method_48579(context, mouseX, mouseY, delta);
+            context.method_51448().popMatrix();
+
+            if (!this.placeholder.isEmpty() && this.method_1882().isEmpty() && !focused) {
+                class_327 tr = net.minecraft.class_310.method_1551().field_1772;
+                String clipPlaceholder = tr.method_1727(this.placeholder) > w - 14 ? tr.method_27523(this.placeholder, Math.max(8, w - 14)) : this.placeholder;
+                context.method_51433(tr, clipPlaceholder, x + padX, y + padY, 0xFF64748B, false);
+            }
+            return;
+        }
 
         if (this.focusProgress > 0.04f) {
             int haloAlpha = (int)(this.focusProgress * 36.0f);

@@ -181,12 +181,12 @@ extends class_357 {
     }
 
     private void renderCleanSlider(class_332 context, class_327 textRenderer, int sx, int sy, int sw, int sh, int r, boolean activeOrHovered) {
-        int cardBg = ModernSliderWidget.lerpColor(0xE6141A26, 0xF21C2434, this.hoverProgress);
+        int cardBg = ModernSliderWidget.lerpColor(0xEE18202E, 0xF6202B3D, this.hoverProgress);
         MusicHudRenderer.renderRoundedRect(context, sx, sy, sw, sh, r, cardBg);
         if (sw > 14 && sh >= 16) {
-            context.method_25294(sx + 4, sy + 1, sx + sw - 4, sy + 2, 0x10FFFFFF);
+            context.method_25294(sx + 4, sy + 1, sx + sw - 4, sy + 2, 0x0CFFFFFF);
         }
-        int borderCol = ModernSliderWidget.lerpColor(0x40334155, 0x9938BDF8, this.hoverProgress);
+        int borderCol = ModernSliderWidget.lerpColor(0x2894A3B8, 0x8838BDF8, this.hoverProgress);
         MusicHudRenderer.renderRoundedBorder(context, sx, sy, sw, sh, r, borderCol, borderCol);
 
         String valText = this.getFormattedValText();
@@ -196,7 +196,7 @@ extends class_357 {
             int trackH = 3;
             int trackX = sx + trackPad;
             int trackY = sy + sh - 7;
-            MusicHudRenderer.renderRoundedRect(context, trackX, trackY, trackW, trackH, 1, 0xFF253042);
+            MusicHudRenderer.renderRoundedRect(context, trackX, trackY, trackW, trackH, 1, 0xFF232D3F);
 
             int filledWidth = (int)Math.round((double)trackW * this.field_22753);
             int fillCol = ModernSliderWidget.lerpColor(0xFF0EA5E9, 0xFF38BDF8, this.hoverProgress);

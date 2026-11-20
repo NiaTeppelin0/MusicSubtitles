@@ -1,6 +1,7 @@
 package com.example.yandexmusichud.lyrics;
 
 import com.example.yandexmusichud.lyrics.LyricLine;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -269,6 +270,28 @@ public class LyricsConsensusEngine {
                         candidate3.score -= 500.0;
                         candidate3.possibleMismatch = true;
                     }
+                }
+            }
+        }
+
+        if (l > 30L) {
+            long l4 = l * 1000L;
+            for (Candidate cand : arrayList) {
+                if (!cand.isSynced || cand.lines == null || cand.lines.isEmpty()) continue;
+                int nonEmptyLines = 0;
+                for (LyricLine ln : cand.lines) {
+                    if (ln != null && ln.text != null && !ln.text.isBlank()) {
+                        nonEmptyLines++;
+                    }
+                }
+                long spanMs = cand.lines.get(cand.lines.size() - 1).endMs - cand.lines.get(0).startMs;
+                long refDurMs = (allowTempoScaling && cand.sourceDurationMs > 20000L && LyricsConsensusEngine.isTempoCompatibleDuration(cand.sourceDurationMs, l4))
+                    ? cand.sourceDurationMs
+                    : l4;
+                if (nonEmptyLines >= 12 && (double)spanMs >= (double)refDurMs * 0.55) {
+                    cand.score += 25.0;
+                } else if (l > 90L && nonEmptyLines > 0 && nonEmptyLines < 6) {
+                    cand.score -= 75.0;
                 }
             }
         }
@@ -571,6 +594,12 @@ public class LyricsConsensusEngine {
     private static final java.util.regex.Pattern LINE_SPLIT_PATTERN = java.util.regex.Pattern.compile("\\r?\\n");
     private static final java.util.regex.Pattern WHITESPACE_PATTERN = java.util.regex.Pattern.compile("\\s+");
     private static final java.util.regex.Pattern NON_ALNUM_PATTERN = java.util.regex.Pattern.compile("[^\\p{L}\\p{N}\\s]");
+    private static final Pattern STYLIZED_DOLLAR = Pattern.compile("(?<=\\p{L})\\$|\\$(?=\\p{L})");
+    private static final Pattern STYLIZED_BANG = Pattern.compile("(?<=\\p{L})!(?=\\p{L})");
+    private static final Pattern STYLIZED_AT = Pattern.compile("(?<=\\p{L})@(?=\\p{L})");
+    private static final Pattern WORD_SEP_PUNCT = Pattern.compile("[\\-\\u2013\\u2014/_+]");
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final Pattern NON_CONFLICTING_TITLE_SUFFIX = Pattern.compile("(?iu)(?:[\\(\\[](?:(?:\\d{4}\\s*)?remaster(?:ed)?(?:\\s*\\d{4})?|deluxe(?:\\s*edition)?|anniversary(?:\\s*edition)?|special(?:\\s*edition)?|bonus\\s*track|radio\\s*edit|single\\s*version|album\\s*version|original\\s*(?:mix|version)|explicit|clean(?:\\s*version)?|(?:feat\\.?|ft\\.?|featuring|with|\u043f\u0440\u0438\\s+\u0443\u0447\\.?|\u043f\u0440\u0438\\s+\u0443\u0447\u0430\u0441\u0442\u0438\u0438|\u0441\u043e\u0432\u043c\\.?\\s*\u0441)\\s+[^\\)\\]]+)[\\)\\]]|\\s+-\\s+(?:(?:\\d{4}\\s*)?remaster(?:ed)?(?:\\s*\\d{4})?|radio\\s*edit|single\\s*version|album\\s*version|deluxe(?:\\s*edition)?|explicit|clean)$)");
     private static final java.util.regex.Pattern INSTRUMENTAL_LINE_PATTERN = java.util.regex.Pattern.compile("(?iu)^\\[?(?:instrumental|\u0441\u043e\u043b\u043e|guitar\\s*solo|\u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u0430\u043b|\u043c\u0443\u0437\u044b\u043a\u0430|intro|outro|solo|music)\\]?$");
     private static final java.util.regex.Pattern CREDIT_LINE_PATTERN = Pattern.compile("(?iu)^(?:lyrics|composed|arranged|produced|vocals?|written|mix(?:ed)?|master(?:ed)?|\u0441\u043b\u043e\u0432\u0430|\u043c\u0443\u0437\u044b\u043a\u0430|\u0430\u0432\u0442\u043e\u0440|\u4f5c\u8bcd|\u4f5c\u66f2|\u7f16\u66f2|\u5236\u4f5c\u4eba|\u6f14\u5531)\\s*(?:by|:|\uff1a).*$");
     private static final Pattern VERSION_INSTRUMENTAL_PATTERN = Pattern.compile("(?iu)(?:^|[\\s(\\[\\-])(?:instrumental|\u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u0430\u043b|karaoke|\u043a\u0430\u0440\u0430\u043e\u043a\u0435|off\\s*vocal|backing\\s*track|\u043c\u0438\u043d\u0443\u0441)(?:$|[\\s)\\]\\-])");
@@ -784,6 +813,10 @@ public class LyricsConsensusEngine {
     }
 
     private static double boundedSingleTokenLevenshtein(String a, String b) {
+        return LyricsConsensusEngine.boundedSingleTokenLevenshtein(a, b, 0.85);
+    }
+
+    private static double boundedSingleTokenLevenshtein(String a, String b, double minRatio) {
         int la = a.length();
         int lb = b.length();
         if (la < 5 || lb < 5 || Math.abs(la - lb) > 2 || a.indexOf(' ') >= 0 || b.indexOf(' ') >= 0) {
@@ -806,7 +839,7 @@ public class LyricsConsensusEngine {
             curr = tmp;
         }
         double ratio = 1.0 - (double)prev[lb] / (double)Math.max(la, lb);
-        return ratio >= 0.85 ? ratio : 0.0;
+        return ratio >= minRatio ? ratio : 0.0;
     }
 
     private static double computeSingleNormalizedSimilarity(String a, String b) {
@@ -816,10 +849,13 @@ public class LyricsConsensusEngine {
         if (a.equals(b)) {
             return 1.0;
         }
+        if (a.length() >= 3 && b.length() >= 3 && a.replace(" ", "").equals(b.replace(" ", ""))) {
+            return 0.98;
+        }
         if ((a.length() >= 3 && b.length() >= 3) && (LyricsConsensusEngine.isWholeWordSequenceContained(a, b) || LyricsConsensusEngine.isWholeWordSequenceContained(b, a))) {
             return (double)Math.min(a.length(), b.length()) / (double)Math.max(a.length(), b.length());
         }
-        double lev = LyricsConsensusEngine.boundedSingleTokenLevenshtein(a, b);
+        double lev = LyricsConsensusEngine.boundedSingleTokenLevenshtein(a, b, 0.85);
         if (lev > 0.0) {
             return lev;
         }
@@ -832,15 +868,58 @@ public class LyricsConsensusEngine {
         }
         HashSet<String> intersection = new HashSet<String>(wordsA);
         intersection.retainAll(wordsB);
-        HashSet<String> union = new HashSet<String>(wordsA);
-        union.addAll(wordsB);
-        return (double)intersection.size() / (double)union.size();
+        double matchedWeight = (double)intersection.size();
+        if (Math.max(wordsA.size(), wordsB.size()) >= 2) {
+            ArrayList<String> remA = new ArrayList<String>();
+            for (String wa : wordsA) {
+                if (!intersection.contains(wa)) {
+                    remA.add(wa);
+                }
+            }
+            ArrayList<String> remB = new ArrayList<String>();
+            for (String wb : wordsB) {
+                if (!intersection.contains(wb)) {
+                    remB.add(wb);
+                }
+            }
+            boolean[] usedB = new boolean[remB.size()];
+            for (String wa : remA) {
+                int bestIdx = -1;
+                double bestFuzzy = 0.0;
+                for (int bi = 0; bi < remB.size(); ++bi) {
+                    if (usedB[bi]) continue;
+                    double f = LyricsConsensusEngine.boundedSingleTokenLevenshtein(wa, remB.get(bi), 0.80);
+                    if (f > bestFuzzy) {
+                        bestFuzzy = f;
+                        bestIdx = bi;
+                    }
+                }
+                if (bestIdx >= 0) {
+                    usedB[bestIdx] = true;
+                    matchedWeight += 0.92;
+                }
+            }
+        }
+        double unionSize = (double)(wordsA.size() + wordsB.size()) - matchedWeight;
+        return unionSize > 0.0 ? Math.min(1.0, matchedWeight / unionSize) : 0.0;
     }
 
-    public static double computeTitleSimilarity(String s1, String s2) {
-        if (s1 == null || s2 == null) {
-            return 0.0;
+    private static String stripNonConflictingTitleSuffixes(String input) {
+        if (input == null || input.isBlank()) {
+            return "";
         }
+        String cur = input.trim();
+        for (int i = 0; i < 3; ++i) {
+            String next = NON_CONFLICTING_TITLE_SUFFIX.matcher(cur).replaceFirst("").trim();
+            if (next.equals(cur) || next.isBlank()) {
+                break;
+            }
+            cur = next;
+        }
+        return cur;
+    }
+
+    private static double computeCoreTitleSimilarity(String s1, String s2) {
         String a = LyricsConsensusEngine.normalize(s1);
         String b = LyricsConsensusEngine.normalize(s2);
         if (a.isEmpty() || b.isEmpty()) {
@@ -858,6 +937,23 @@ public class LyricsConsensusEngine {
         String pb = LyricsConsensusEngine.toCanonicalLatinPhonetic(s2);
         double phon = (!pa.isEmpty() && !pb.isEmpty()) ? LyricsConsensusEngine.computeSingleNormalizedSimilarity(pa, pb) * 0.88 : 0.0;
         return Math.max(direct, Math.max(phon, Math.max(trans1, trans2)));
+    }
+
+    public static double computeTitleSimilarity(String s1, String s2) {
+        if (s1 == null || s2 == null) {
+            return 0.0;
+        }
+        double base = LyricsConsensusEngine.computeCoreTitleSimilarity(s1, s2);
+        if (base >= 0.95) {
+            return base;
+        }
+        String c1 = LyricsConsensusEngine.stripNonConflictingTitleSuffixes(s1);
+        String c2 = LyricsConsensusEngine.stripNonConflictingTitleSuffixes(s2);
+        if ((!c1.equals(s1.trim()) || !c2.equals(s2.trim())) && !c1.isBlank() && !c2.isBlank()) {
+            double cleanedSim = LyricsConsensusEngine.computeCoreTitleSimilarity(c1, c2) * 0.96;
+            return Math.max(base, cleanedSim);
+        }
+        return base;
     }
 
     public static double computeArtistSimilarity(String targetArtist, String candidateArtist) {
@@ -1166,11 +1262,51 @@ public class LyricsConsensusEngine {
         );
     }
 
+    private static String foldLatinDiacritics(String s) {
+        if (s == null || s.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); ++i) {
+            char c = s.charAt(i);
+            if (c < 128) {
+                sb.append(c);
+            } else if (c == '\u0451' || c == '\u0401') {
+                sb.append('\u0435');
+            } else if (c >= '\u0400' && c <= '\u052F') {
+                sb.append(c);
+            } else if (c == '\u00F8' || c == '\u00D8') {
+                sb.append('o');
+            } else if (c == '\u00E6' || c == '\u00C6') {
+                sb.append("ae");
+            } else if (c == '\u0153' || c == '\u0152') {
+                sb.append("oe");
+            } else if (c == '\u00DF') {
+                sb.append("ss");
+            } else if (c == '\u0142' || c == '\u0141') {
+                sb.append('l');
+            } else if (c == '\u0111' || c == '\u0110') {
+                sb.append('d');
+            } else if ((c >= '\u00C0' && c <= '\u024F') || (c >= '\u1E00' && c <= '\u1EFF')) {
+                String decomposed = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
+                sb.append(COMBINING_MARKS.matcher(decomposed).replaceAll(""));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
     private static String normalize(String string) {
         if (string == null) {
             return "";
         }
-        String noPunct = NON_ALNUM_PATTERN.matcher(string.toLowerCase(Locale.ROOT).replace('\u0451', '\u0435')).replaceAll("");
+        String folded = LyricsConsensusEngine.foldLatinDiacritics(string.toLowerCase(Locale.ROOT));
+        folded = STYLIZED_DOLLAR.matcher(folded).replaceAll("s");
+        folded = STYLIZED_BANG.matcher(folded).replaceAll("i");
+        folded = STYLIZED_AT.matcher(folded).replaceAll("a");
+        folded = WORD_SEP_PUNCT.matcher(folded).replaceAll(" ");
+        String noPunct = NON_ALNUM_PATTERN.matcher(folded).replaceAll("");
         return WHITESPACE_PATTERN.matcher(noPunct).replaceAll(" ").trim();
     }
 

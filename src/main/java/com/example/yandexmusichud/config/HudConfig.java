@@ -40,6 +40,7 @@ public class HudConfig {
     public double hudPositionY = 0.02;
     public int configDockSide = 0;
     public boolean cleanSettingsUi = true;
+    public String activeProfileName = "\u041e\u0441\u043d\u043e\u0432\u043d\u043e\u0439";
     public int configBackgroundColor = 0x0A0D14;
     public String anchor = "TOP_RIGHT";
     public float hudScale = 1.0f;
@@ -178,6 +179,9 @@ public class HudConfig {
                 if (HudConfig.INSTANCE.anchor == null || HudConfig.INSTANCE.anchor.isEmpty()) {
                     HudConfig.INSTANCE.anchor = "TOP_RIGHT";
                 }
+                if (HudConfig.INSTANCE.activeProfileName == null || HudConfig.INSTANCE.activeProfileName.isBlank()) {
+                    HudConfig.INSTANCE.activeProfileName = SettingsProfileManager.DEFAULT_PROFILE_NAME;
+                }
                 if (HudConfig.INSTANCE.hudBackgroundColor == 1710638 && HudConfig.INSTANCE.cornerRadius == 0) {
                     HudConfig.INSTANCE.hudBackgroundColor = 0x0A0D14;
                     HudConfig.INSTANCE.hudBackgroundAlpha = 0.88f;
@@ -264,6 +268,7 @@ public class HudConfig {
             }
         }
         HudConfig.save();
+        SettingsProfileManager.load();
     }
 
     public static synchronized void save() {
@@ -281,6 +286,7 @@ public class HudConfig {
             catch (Exception moveEx) {
                 Files.move(tmpPath, cfgPath, StandardCopyOption.REPLACE_EXISTING);
             }
+            SettingsProfileManager.syncActiveProfileFromConfig();
         }
         catch (IOException iOException) {
 

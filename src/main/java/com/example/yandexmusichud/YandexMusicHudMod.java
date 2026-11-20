@@ -1,6 +1,7 @@
 package com.example.yandexmusichud;
 
 import com.example.yandexmusichud.config.HudConfig;
+import com.example.yandexmusichud.config.SettingsProfileManager;
 import com.example.yandexmusichud.ducking.SmartDuckingManager;
 import com.example.yandexmusichud.helper.HelperProcessManager;
 import com.example.yandexmusichud.hud.ChangelogScreen;
@@ -31,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileAttribute;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.fabricmc.api.ClientModInitializer;
@@ -146,6 +148,59 @@ implements ClientModInitializer {
                 ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §fИнтерфейс настроек: " + (HudConfig.INSTANCE.cleanSettingsUi ? "§bНовый (Аккуратный)" : "§eКлассический")));
                 return 1;
             }));
+            root.then(ClientCommandManager.literal("profile").executes(ctx -> {
+                List<SettingsProfileManager.SettingsProfile> all = SettingsProfileManager.listProfiles();
+                SettingsProfileManager.SettingsProfile active = SettingsProfileManager.getActiveProfile();
+                StringBuilder sb = new StringBuilder("§6[Музыка] §fАктивный профиль: §b" + (active != null ? active.name : "\u041e\u0441\u043d\u043e\u0432\u043d\u043e\u0439") + " §8(");
+                for (int i = 0; i < all.size(); ++i) {
+                    if (i > 0) {
+                        sb.append(", ");
+                    }
+                    sb.append(all.get(i).name);
+                }
+                sb.append(")");
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470(sb.toString()));
+                return 1;
+            }).then(ClientCommandManager.literal("list").executes(ctx -> {
+                List<SettingsProfileManager.SettingsProfile> all = SettingsProfileManager.listProfiles();
+                SettingsProfileManager.SettingsProfile active = SettingsProfileManager.getActiveProfile();
+                StringBuilder sb = new StringBuilder("§6[Музыка] §fПрофили настроек:");
+                for (SettingsProfileManager.SettingsProfile p : all) {
+                    boolean isAct = active != null && p.name.equalsIgnoreCase(active.name);
+                    sb.append("\n").append(isAct ? "§a● " : "§7○ ").append(p.name).append(" §8- ").append(SettingsProfileManager.buildProfileSummary(p));
+                }
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470(sb.toString()));
+                return 1;
+            })).then(ClientCommandManager.literal("use").then(ClientCommandManager.argument("name", (ArgumentType)StringArgumentType.greedyString()).suggests((ctx, builder) -> {
+                ArrayList<String> names = new ArrayList<String>();
+                for (SettingsProfileManager.SettingsProfile p : SettingsProfileManager.listProfiles()) {
+                    names.add(p.name);
+                }
+                return class_2172.method_9265(names, (SuggestionsBuilder)builder);
+            }).executes(ctx -> {
+                String name = StringArgumentType.getString((CommandContext)ctx, "name").trim();
+                boolean ok = SettingsProfileManager.switchProfile(name);
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470(ok ? ("§6[Музыка] §aПрофиль переключён: §b" + HudConfig.INSTANCE.activeProfileName) : ("§6[Музыка] §cПрофиль не найден: §f" + name)));
+                return ok ? 1 : 0;
+            }))).then(ClientCommandManager.literal("new").then(ClientCommandManager.argument("name", (ArgumentType)StringArgumentType.greedyString()).executes(ctx -> {
+                String name = StringArgumentType.getString((CommandContext)ctx, "name").trim();
+                SettingsProfileManager.SettingsProfile created = SettingsProfileManager.createProfile(name);
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §aСоздан профиль: §b" + created.name));
+                return 1;
+            }))).then(ClientCommandManager.literal("delete").then(ClientCommandManager.argument("name", (ArgumentType)StringArgumentType.greedyString()).suggests((ctx, builder) -> {
+                ArrayList<String> names = new ArrayList<String>();
+                for (SettingsProfileManager.SettingsProfile p : SettingsProfileManager.listProfiles()) {
+                    if (!SettingsProfileManager.DEFAULT_PROFILE_NAME.equalsIgnoreCase(p.name)) {
+                        names.add(p.name);
+                    }
+                }
+                return class_2172.method_9265(names, (SuggestionsBuilder)builder);
+            }).executes(ctx -> {
+                String name = StringArgumentType.getString((CommandContext)ctx, "name").trim();
+                boolean ok = SettingsProfileManager.deleteProfile(name);
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470(ok ? ("§6[Музыка] §eПрофиль удалён: §f" + name) : "§6[Музыка] §cНельзя удалить этот профиль."));
+                return ok ? 1 : 0;
+            }))));
             root.then(ClientCommandManager.literal("diag").executes(ctx -> {
                 class_310 mc = class_310.method_1551();
                 mc.execute(() -> mc.method_1507((class_437)new SystemDiagnosticsScreen(mc.field_1755, new KeybindSetupScreen(mc.field_1755))));

@@ -81,36 +81,46 @@ public class GeniusLyricsProvider {
             if (!respObj.has("sections") || !respObj.get("sections").isJsonArray()) {
                 return null;
             }
-            SelectedSong bestSong = GeniusLyricsProvider.selectBestSong(respObj.getAsJsonArray("sections"), title, artist);
-            if (bestSong == null) {
+            List<SelectedSong> topSongs = GeniusLyricsProvider.selectTopSongs(respObj.getAsJsonArray("sections"), title, artist, 2);
+            if (topSongs.isEmpty()) {
                 return null;
             }
-            long remMs = Math.max(700L, totalBudgetMs - (System.nanoTime() - startNs) / 1000000L);
-            HttpRequest pageReq = HttpRequest.newBuilder().uri(URI.create(bestSong.url())).header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36").header("Accept", "text/html,application/xhtml+xml").timeout(Duration.ofMillis(remMs)).GET().build();
-            HttpResponse<String> pageResp = HTTP_CLIENT.send(pageReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            int pageStatus = pageResp.statusCode();
-            if (pageStatus == 403 || pageStatus == 429 || pageStatus >= 500) {
-                cooldownUntilMs = System.currentTimeMillis() + COOLDOWN_MS;
-                return null;
+            for (SelectedSong bestSong : topSongs) {
+                long elapsedMs = (System.nanoTime() - startNs) / 1000000L;
+                long remMs = Math.max(600L, totalBudgetMs - elapsedMs);
+                if (elapsedMs > totalBudgetMs + 200L) {
+                    break;
+                }
+                HttpRequest pageReq = HttpRequest.newBuilder().uri(URI.create(bestSong.url())).header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36").header("Accept", "text/html,application/xhtml+xml").timeout(Duration.ofMillis(remMs)).GET().build();
+                HttpResponse<String> pageResp = HTTP_CLIENT.send(pageReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                int pageStatus = pageResp.statusCode();
+                if (pageStatus == 403 || pageStatus == 429 || pageStatus >= 500) {
+                    cooldownUntilMs = System.currentTimeMillis() + COOLDOWN_MS;
+                    return null;
+                }
+                if (pageStatus != 200 || pageResp.body() == null || pageResp.body().isBlank()) {
+                    continue;
+                }
+                String parsedLyrics = GeniusLyricsProvider.parseGeniusHtml(pageResp.body());
+                if (parsedLyrics != null && !parsedLyrics.isBlank()) {
+                    return new MatchResult(parsedLyrics, bestSong.matchedTitle(), bestSong.matchedArtist());
+                }
             }
-            if (pageStatus != 200 || pageResp.body() == null || pageResp.body().isBlank()) {
-                return null;
-            }
-            String parsedLyrics = GeniusLyricsProvider.parseGeniusHtml(pageResp.body());
-            if (parsedLyrics == null || parsedLyrics.isBlank()) {
-                return null;
-            }
-            return new MatchResult(parsedLyrics, bestSong.matchedTitle(), bestSong.matchedArtist());
+            return null;
         }
         catch (Exception ignored) {
-            cooldownUntilMs = System.currentTimeMillis() + 60000L;
             return null;
         }
     }
 
     private static SelectedSong selectBestSong(JsonArray sections, String title, String artist) {
-        SelectedSong bestSong = null;
-        double bestScore = -1.0;
+        List<SelectedSong> top = GeniusLyricsProvider.selectTopSongs(sections, title, artist, 1);
+        return top.isEmpty() ? null : top.get(0);
+    }
+
+    private static List<SelectedSong> selectTopSongs(JsonArray sections, String title, String artist, int maxCount) {
+        ArrayList<SelectedSong> picked = new ArrayList<SelectedSong>();
+        ArrayList<Double> scores = new ArrayList<Double>();
         boolean hasTargetArtist = artist != null && !artist.isBlank();
         for (JsonElement secEl : sections) {
             if (!secEl.isJsonObject()) {
@@ -167,13 +177,23 @@ public class GeniusLyricsProvider {
                     continue;
                 }
                 double score = hasTargetArtist && aSim >= 0.0 ? (tSim * 0.60 + aSim * 0.40) : tSim;
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestSong = new SelectedSong(url, resTitle, combinedCandArtist);
+                if (score >= 0.70) {
+                    int insertAt = scores.size();
+                    for (int k = 0; k < scores.size(); ++k) {
+                        if (score > scores.get(k)) {
+                            insertAt = k;
+                            break;
+                        }
+                    }
+                    scores.add(insertAt, score);
+                    picked.add(insertAt, new SelectedSong(url, resTitle, combinedCandArtist));
                 }
             }
         }
-        return bestScore >= 0.70 ? bestSong : null;
+        if (picked.size() > maxCount) {
+            return new ArrayList<SelectedSong>(picked.subList(0, maxCount));
+        }
+        return picked;
     }
 
     private static List<String> extractBalancedDivs(String html, Pattern openPattern) {

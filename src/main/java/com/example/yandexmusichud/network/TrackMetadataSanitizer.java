@@ -17,8 +17,9 @@ public class TrackMetadataSanitizer {
     private static final Pattern YEAR_TAGS = Pattern.compile("(?i)[\\(\\[](?:20[0-2]\\d|19[5-9]\\d)[\\)\\]]");
     private static final Pattern BROWSER_TRAILING_NOISE = Pattern.compile("(?iu)\\s*(?:[\\|•·~\\-–—]\\s*(?:youtube(?:\\s*music)?|soundcloud|spotify|vk|вконтакте|yandex|яндекс(?:\\s*музыка)?|слушать(?:\\s*онлайн)?(?:\\s*на\\s*яндекс\\s*музыке)?|apple\\s*music|deezer|music|video|audio))+\\s*$");
     private static final Pattern FILE_EXTENSION_PATTERN = Pattern.compile("(?i)\\.(?:mp3|wav|ogg|flac|m4a|aac|wma|opus)$");
-    private static final Pattern FEAT_IN_TITLE_PATTERN = Pattern.compile("(?i)[\\(\\[](?:feat\\.?|ft\\.?|featuring|with)\\s+([^\\]\\)]+)[\\)\\]]");
-    private static final Pattern FEAT_BARE_PATTERN = Pattern.compile("(?i)\\s+(?:feat\\.?|ft\\.?|featuring)\\s+([^\\(\\)\\[\\]\\-]+)");
+    private static final Pattern FEAT_IN_TITLE_PATTERN = Pattern.compile("(?iu)[\\(\\[](?:feat\\.?|ft\\.?|featuring|with|\u043f\u0440\u0438\\s+\u0443\u0447\\.?|\u043f\u0440\u0438\\s+\u0443\u0447\u0430\u0441\u0442\u0438\u0438|\u0441\u043e\u0432\u043c\\.?\\s*\u0441)\\s+([^\\]\\)]+)[\\)\\]]");
+    private static final Pattern FEAT_BARE_PATTERN = Pattern.compile("(?iu)\\s+(?:feat\\.?|ft\\.?|featuring|\u043f\u0440\u0438\\s+\u0443\u0447\\.?|\u043f\u0440\u0438\\s+\u0443\u0447\u0430\u0441\u0442\u0438\u0438|\u0441\u043e\u0432\u043c\\.?\\s*\u0441)\\s+([^\\(\\)\\[\\]\\-]+)");
+    private static final Pattern TRAILING_PROD_NOISE = Pattern.compile("(?iu)(?:\\s*[\\-|\\u2022~]\\s*|\\s+)prod\\.?\\s*(?:by\\s+)?[^()\\[\\]]{1,40}$");
     private static final Pattern REMASTER_PATTERN = Pattern.compile("(?i)[\\(\\[](?:\\d{4}\\s*remaster(?:ed)?|remaster(?:ed)?(?:\\s*\\d{4})?|deluxe(?:\\s*edition)?|anniversary(?:\\s*edition)?|special(?:\\s*edition)?|bonus\\s*track|radio\\s*edit|extended\\s*(?:mix|version)|album\\s*version)[\\)\\]]");
     private static final Pattern LIVE_PATTERN = Pattern.compile("(?iu)\\b(?:live|концерт|живой\\s*звук|live\\s*at|live\\s*from|live\\s*in)\\b");
     private static final Pattern REMIX_PATTERN = Pattern.compile("(?iu)\\b(?:remix|rmx|ремикс|club\\s*mix|vip\\s*mix|dub\\s*mix|edit)\\b");
@@ -187,6 +188,7 @@ public class TrackMetadataSanitizer {
         String res = REMASTER_PATTERN.matcher(s).replaceAll("");
         res = MODIFIER_NOISE_TAGS.matcher(res).replaceAll("");
         res = TRAILING_MODIFIER_NOISE.matcher(res).replaceFirst("");
+        res = TRAILING_PROD_NOISE.matcher(res).replaceFirst("");
         res = QUOTES_PATTERN.matcher(res).replaceAll("");
         return MULTI_SPACE_PATTERN.matcher(res).replaceAll(" ").trim();
     }
@@ -246,7 +248,11 @@ public class TrackMetadataSanitizer {
                s.equals("mrsuicidesheep") || s.equals("cloudkid") || s.equals("ncs") ||
                s.equals("nocopyrightsounds") || s.equals("vevo") || s.equals("lyrics") ||
                s.equals("\u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044b") || s.equals("\u0442\u0435\u043a\u0441\u0442 \u043f\u0435\u0441\u043d\u0438") || s.equals("\u0440\u0443\u0441\u0441\u043a\u0438\u0435 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044b") ||
-               s.equals("\u0430\u0443\u0434\u0438\u043e") || s.equals("\u043c\u0443\u0437\u044b\u043a\u0430");
+               s.equals("\u0430\u0443\u0434\u0438\u043e") || s.equals("\u043c\u0443\u0437\u044b\u043a\u0430") ||
+               s.equals("yandex music") || s.equals("\u044f\u043d\u0434\u0435\u043a\u0441 \u043c\u0443\u0437\u044b\u043a\u0430") ||
+               s.equals("\u044f\u043d\u0434\u0435\u043a\u0441.\u043c\u0443\u0437\u044b\u043a\u0430") || s.equals("vk music") ||
+               s.equals("\u0432\u043a \u043c\u0443\u0437\u044b\u043a\u0430") || s.equals("spotify web player") ||
+               s.equals("youtube.com") || s.equals("music.yandex.ru") || s.equals("apple music");
     }
 
     private static boolean isLikelyArtist(String candidate, String knownArtist) {
