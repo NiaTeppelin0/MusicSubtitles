@@ -138,9 +138,9 @@ extends class_437 {
     private final List<CleanScrollWidget> cleanScrollWidgets = new ArrayList<CleanScrollWidget>();
     private final List<CleanCard> cleanCards = new ArrayList<CleanCard>();
     private final List<CleanScrollHelpEntry> cleanScrollHelpEntries = new ArrayList<CleanScrollHelpEntry>();
-    private int cleanSidebarW = 128;
-    private int cleanHeaderH = 34;
-    private int cleanFooterH = 22;
+    private int cleanSidebarW = 104;
+    private int cleanHeaderH = 26;
+    private int cleanFooterH = 17;
     private float cleanScrollY = 0.0f;
     private float cleanScrollTargetY = 0.0f;
     private int cleanContentHeight = 0;
@@ -400,11 +400,15 @@ extends class_437 {
     }
 
     public static int[] computeCleanWindowRect(int screenW, int screenH) {
-        int winW = Math.min(512, Math.max(340, screenW - 36));
-        int winH = Math.min(324, Math.max(212, screenH - 28));
-        int sidebarW = winW >= 430 ? 128 : 104;
-        int headerH = 34;
-        int footerH = 22;
+        int availW = Math.max(300, screenW - 28);
+        int availH = Math.max(190, screenH - 28);
+        int capW = Math.min(392, Math.max(316, Math.round((float)screenW * 0.78f)));
+        int capH = Math.min(244, Math.max(194, Math.round((float)screenH * 0.78f)));
+        int winW = Math.min(availW, capW);
+        int winH = Math.min(availH, capH);
+        int sidebarW = winW >= 360 ? 104 : 92;
+        int headerH = 26;
+        int footerH = 17;
         int winX = Math.max(8, (screenW - winW) / 2);
         int winY = Math.max(8, (screenH - winH) / 2);
         return new int[]{winX, winY, winW, winH, sidebarW, headerH, footerH};
@@ -1542,14 +1546,14 @@ extends class_437 {
 
         SettingsProfileManager.SettingsProfile actProf = SettingsProfileManager.getActiveProfile();
         boolean isProfOpen = "PROFILE".equals(this.activeDropdownId);
-        int navX = this.panelX + 6;
-        int navW = this.cleanSidebarW - 12;
-        int profY = this.panelY + 39;
-        ModernButtonWidget btnProfQuick = new ModernButtonWidget(navX, profY, navW, 20, (class_2561)class_2561.method_43470(actProf.name + (isProfOpen ? " \u25b2" : " \u25bc")), b -> {
+        int navX = this.panelX + 5;
+        int navW = this.cleanSidebarW - 10;
+        int profY = this.panelY + 30;
+        ModernButtonWidget btnProfQuick = new ModernButtonWidget(navX, profY, navW, 18, (class_2561)class_2561.method_43470(actProf.name + (isProfOpen ? " \u25b2" : " \u25bc")), b -> {
             this.openProfileDropdown(b.method_46426(), b.method_46427(), b.method_25368());
         });
         btnProfQuick.setFlatStyle(true).setAlignLeft(true).setAccentDotColor(actProf.accentColor);
-        this.addCleanFixed(btnProfQuick, navX, profY, navW, 20, "Быстрая смена профиля", SettingsProfileManager.buildProfileSummary(actProf), "Переключает пресет оформления и субтитров.");
+        this.addCleanFixed(btnProfQuick, navX, profY, navW, 18, "Быстрая смена профиля", SettingsProfileManager.buildProfileSummary(actProf), "Переключает пресет оформления и субтитров.");
 
         String[] navLabels = new String[]{"Виджет HUD", "Субтитры", "Палитра", "Плеер и звук", "Профили", "Инструменты"};
         String[] navTitles = new String[]{"Виджет HUD", "Субтитры", "Цветовая палитра", "Плеер и звук", "Профили настроек", "Инструменты"};
@@ -1561,9 +1565,9 @@ extends class_437 {
             "Готовые пресеты, создание профилей и обмен кодами.",
             "Избранное, клавиши, диагностика, Twitch и DA."
         };
-        int navStartY = this.panelY + (this.panelHeight >= 260 ? 68 : 66);
-        int navH = this.panelHeight >= 260 ? 21 : 18;
-        int navStep = this.panelHeight >= 260 ? 23 : 19;
+        int navStartY = this.panelY + 55;
+        int navH = this.panelHeight >= 230 ? 18 : 16;
+        int navStep = this.panelHeight >= 230 ? 20 : 17;
         for (int i = 0; i < navLabels.length; ++i) {
             final int tabIdx = i;
             int navY = navStartY + i * navStep;
@@ -1584,24 +1588,24 @@ extends class_437 {
             this.addCleanFixed(navBtn, navX, navY, navW, navH, navTitles[i], navDescs[i], "Переключение раздела настроек.");
         }
 
-        int switchY = this.panelY + this.panelHeight - 24;
-        ModernButtonWidget btnClassic = new ModernButtonWidget(navX, switchY, navW, 18, (class_2561)class_2561.method_43470("Классика UI"), b -> {
+        int switchY = this.panelY + this.panelHeight - 22;
+        ModernButtonWidget btnClassic = new ModernButtonWidget(navX, switchY, navW, 17, (class_2561)class_2561.method_43470("Классика UI"), b -> {
             this.toggleSettingsUiStyle();
         });
         btnClassic.setFlatStyle(true);
-        this.addCleanFixed(btnClassic, navX, switchY, navW, 18, "Классический интерфейс", "Возвращает старую панель с прикреплением к краю экрана.", "Вернуться к аккуратному виду можно кнопкой «Новый».");
+        this.addCleanFixed(btnClassic, navX, switchY, navW, 17, "Классический интерфейс", "Возвращает старую панель с прикреплением к краю экрана.", "Вернуться к аккуратному виду можно кнопкой «Новый».");
 
-        int hBtnY = this.panelY + 7;
-        int closeX = this.panelX + this.panelWidth - 28;
-        ModernButtonWidget closeBtn = new ModernButtonWidget(closeX, hBtnY, 20, 20, (class_2561)class_2561.method_43470("×"), b -> {
+        int hBtnY = this.panelY + 5;
+        int closeX = this.panelX + this.panelWidth - 24;
+        ModernButtonWidget closeBtn = new ModernButtonWidget(closeX, hBtnY, 18, 16, (class_2561)class_2561.method_43470("×"), b -> {
             this.method_25419();
         });
         closeBtn.setFlatStyle(true);
-        this.addCleanFixed(closeBtn, closeX, hBtnY, 20, 20, "Закрыть", "Закрывает окно настроек (ESC).", "Изменения сохраняются автоматически.");
+        this.addCleanFixed(closeBtn, closeX, hBtnY, 18, 16, "Закрыть", "Закрывает окно настроек (ESC).", "Изменения сохраняются автоматически.");
 
-        int masterW = 54;
-        int masterX = closeX - masterW - 6;
-        ModernButtonWidget masterBtn = new ModernButtonWidget(masterX, hBtnY, masterW, 20, (class_2561)class_2561.method_43470(HudConfig.INSTANCE.enabled ? "§a● ВКЛ" : "§c○ ВЫКЛ"), b -> {
+        int masterW = 46;
+        int masterX = closeX - masterW - 4;
+        ModernButtonWidget masterBtn = new ModernButtonWidget(masterX, hBtnY, masterW, 16, (class_2561)class_2561.method_43470(HudConfig.INSTANCE.enabled ? "§a● ВКЛ" : "§c○ ВЫКЛ"), b -> {
             HudConfig.INSTANCE.enabled = !HudConfig.INSTANCE.enabled;
             HudConfig.save();
             b.method_25355((class_2561)class_2561.method_43470(HudConfig.INSTANCE.enabled ? "§a● ВКЛ" : "§c○ ВЫКЛ"));
@@ -1609,7 +1613,7 @@ extends class_437 {
             this.triggerFeedback(HudConfig.INSTANCE.enabled ? "§aМод включен" : "§cМод выключен", HudConfig.INSTANCE.enabled ? 58879 : 0xFF5F56);
         });
         masterBtn.setCustomBgColor(HudConfig.INSTANCE.enabled ? 0xEE10B981 : 0xEEF43F5E);
-        this.addCleanFixed(masterBtn, masterX, hBtnY, masterW, 20, "Статус мода", "Включает или полностью скрывает HUD и субтитры.", "ВКЛ для работы плеера и текста.");
+        this.addCleanFixed(masterBtn, masterX, hBtnY, masterW, 16, "Статус мода", "Включает или полностью скрывает HUD и субтитры.", "ВКЛ для работы плеера и текста.");
 
         int viewX = this.panelX + this.cleanSidebarW + 1;
         int viewY = this.panelY + this.cleanHeaderH + 1;
@@ -1619,11 +1623,11 @@ extends class_437 {
         this.registerHelp(this.panelX, this.panelY, this.cleanSidebarW, this.cleanHeaderH, "О моде Music Subtitles", "Открывает страницу автора и информацию о версии.", "Нажмите для перехода.");
         this.registerHelp(viewX, this.panelY, Math.max(20, masterX - viewX - 4), this.cleanHeaderH, "Перемещение окна", "Зажмите ЛКМ за верхнюю шапку, чтобы перетащить окно.", "HUD и субтитры двигаются свободно за пределами окна.");
 
-        int cardX = viewX + 10;
-        int cardW = viewW - 20;
-        int innerX = cardX + 8;
-        int innerW = cardW - 16;
-        int ry = 8;
+        int cardX = viewX + 7;
+        int cardW = viewW - 14;
+        int innerX = cardX + 6;
+        int innerW = cardW - 12;
+        int ry = 6;
 
         ry = switch (this.currentTab) {
             case 0 -> this.buildCleanTab0(ry, viewY, innerX, innerW);
@@ -1642,20 +1646,20 @@ extends class_437 {
     }
 
     private int buildCleanTab0(int ry, int viewY, int innerX, int innerW) {
-        int colW = (innerW - 6) / 2;
-        int col2X = innerX + colW + 6;
-        int col2W = innerW - colW - 6;
+        int colW = (innerW - 5) / 2;
+        int col2X = innerX + colW + 5;
+        int col2W = innerW - colW - 5;
 
         int c0 = ry;
-        int rY = c0 + 22;
+        int rY = c0 + 18;
         String styleArrow = (this.activeDropdownId != null && "HUD_STYLE".equals(this.activeDropdownId)) ? " \u25b2" : " \u25bc";
-        ModernButtonWidget btnStyle = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Стиль: " + this.getHudStyleName() + styleArrow), b -> {
+        ModernButtonWidget btnStyle = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Стиль: " + this.getHudStyleName() + styleArrow), b -> {
             this.openStyleDropdown(b.method_46426(), b.method_46427(), b.method_25368());
         });
         this.addCleanScroll(btnStyle, rY, "Стиль карточки HUD", "Выбор дизайна карточки из 4 пресетов.", "Тёмный минимал, Стекло, Винил-дека или Остров.");
 
         boolean isLarge = "LARGE".equalsIgnoreCase(HudConfig.INSTANCE.hudSize);
-        ModernButtonWidget btnSize = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Размер: " + (isLarge ? "Большой" : "Компакт")), b -> {
+        ModernButtonWidget btnSize = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Размер: " + (isLarge ? "Большой" : "Компакт")), b -> {
             HudConfig.INSTANCE.hudSize = "LARGE".equalsIgnoreCase(HudConfig.INSTANCE.hudSize) ? "COMPACT" : "LARGE";
             this.recalculateHudDimensions();
             HudConfig.save();
@@ -1663,16 +1667,16 @@ extends class_437 {
         });
         this.addCleanScroll(btnSize, rY, "Размер карточки", "Переключение между большим и компактным видом.", "Компакт занимает меньше места на экране.");
 
-        rY += 24;
+        rY += 21;
         boolean isPopup = "POPUP".equalsIgnoreCase(HudConfig.INSTANCE.hudDisplayType);
-        ModernButtonWidget btnPopup = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Показ: " + (isPopup ? "Всплыв." : "Всегда")), b -> {
+        ModernButtonWidget btnPopup = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Показ: " + (isPopup ? "Всплыв." : "Всегда")), b -> {
             HudConfig.INSTANCE.hudDisplayType = "POPUP".equalsIgnoreCase(HudConfig.INSTANCE.hudDisplayType) ? "ALWAYS" : "POPUP";
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnPopup, rY, "Режим показа HUD", "Всегда на экране или всплывает при смене трека.", "Всплывающий режим оставляет экран чистым.");
 
-        ModernButtonWidget btnMiniKaraoke = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Мини-текст: " + (HudConfig.INSTANCE.hudMiniKaraoke ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnMiniKaraoke = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Мини-текст: " + (HudConfig.INSTANCE.hudMiniKaraoke ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.hudMiniKaraoke = !HudConfig.INSTANCE.hudMiniKaraoke;
             HudConfig.save();
             this.triggerFeedback("Мини-караоке в HUD: " + (HudConfig.INSTANCE.hudMiniKaraoke ? "§aВКЛ" : "§cВЫКЛ"), HudConfig.INSTANCE.hudMiniKaraoke ? 0x10B981 : 0xFF5F56);
@@ -1680,17 +1684,17 @@ extends class_437 {
         });
         this.addCleanScroll(btnMiniKaraoke, rY, "Мини-караоке в карточке", "Показывает текущую строку песни прямо внутри HUD.", "Удобно следить за текстом одним взглядом.");
 
-        rY += 24;
-        int folderW = 22;
+        rY += 21;
+        int folderW = 20;
         int bgW = innerW - folderW - 4;
         String currentBgName = HudConfig.INSTANCE.customBackgroundFile.isEmpty() ? "Сплошной" : HudConfig.INSTANCE.customBackgroundFile;
         String bgArrow = (this.activeDropdownId != null && "BG_FILE".equals(this.activeDropdownId)) ? " \u25b2" : " \u25bc";
-        ModernButtonWidget btnBg = new ModernButtonWidget(innerX, viewY + rY, bgW, 20, (class_2561)class_2561.method_43470("Фон карточки: " + currentBgName + bgArrow), b -> {
-            this.openBgDropdown(b.method_46426(), b.method_46427(), b.method_25368() + 26);
+        ModernButtonWidget btnBg = new ModernButtonWidget(innerX, viewY + rY, bgW, 18, (class_2561)class_2561.method_43470("Фон карточки: " + currentBgName + bgArrow), b -> {
+            this.openBgDropdown(b.method_46426(), b.method_46427(), b.method_25368() + 24);
         });
         this.addCleanScroll(btnBg, rY, "Картинка фона HUD", "Сплошной цвет или своя текстура (.png/.jpg) из папки.", "Выберите изображение или добавьте своё через папку справа.");
 
-        ModernButtonWidget btnFolder = new ModernButtonWidget(innerX + bgW + 4, viewY + rY, folderW, 20, (class_2561)class_2561.method_43470(""), b -> {
+        ModernButtonWidget btnFolder = new ModernButtonWidget(innerX + bgW + 4, viewY + rY, folderW, 18, (class_2561)class_2561.method_43470(""), b -> {
             CustomBackgroundManager.INSTANCE.openBackgroundsFolder();
             this.refreshBackgroundList();
             this.triggerFeedback("Папка фонов открыта", 0x38BDF8);
@@ -1698,79 +1702,79 @@ extends class_437 {
         btnFolder.setSidebarIconId(10);
         this.addCleanScroll(btnFolder, rY, "Папка фонов", "Открывает папку yandexmusichud/backgrounds.", "Добавляйте картинки прямо во время игры.");
 
-        rY += 20;
-        int cardH = (rY - c0) + 8;
+        rY += 18;
+        int cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Внешний вид", "Стиль и фон"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
-        ModernButtonWidget btnEq = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Эквалайзер: " + (HudConfig.INSTANCE.showEqualizer ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        rY = c0 + 18;
+        ModernButtonWidget btnEq = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Эквалайзер: " + (HudConfig.INSTANCE.showEqualizer ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.showEqualizer = !HudConfig.INSTANCE.showEqualizer;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnEq, rY, "Эквалайзер", "Анимированные столбики спектра на карточке.", "Делает виджет более живым.");
 
-        ModernButtonWidget btnBeat = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Бит-пульс: " + (HudConfig.INSTANCE.beatBounce ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnBeat = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Бит-пульс: " + (HudConfig.INSTANCE.beatBounce ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.beatBounce = !HudConfig.INSTANCE.beatBounce;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnBeat, rY, "Бит-пульс", "Мягкая пульсация обложки в такт музыке.", "Отключите для полностью статичной карточки.");
 
-        rY += 24;
-        ModernButtonWidget btnBar = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Полоса: " + (HudConfig.INSTANCE.showProgressBar ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        rY += 21;
+        ModernButtonWidget btnBar = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Полоса: " + (HudConfig.INSTANCE.showProgressBar ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.showProgressBar = !HudConfig.INSTANCE.showProgressBar;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnBar, rY, "Полоса прогресса", "Показывает длительность и прогресс трека.", "Цвет настраивается в разделе «Палитра».");
 
-        ModernButtonWidget btnAuto = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Отражение: " + (HudConfig.INSTANCE.autoAdaptLayout ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnAuto = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Отражение: " + (HudConfig.INSTANCE.autoAdaptLayout ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.autoAdaptLayout = !HudConfig.INSTANCE.autoAdaptLayout;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnAuto, rY, "Отражение макета", "Автоматически зеркалит карточку у краёв экрана.", "Обложка всегда остаётся у ближайшего края.");
 
-        rY += 20;
-        cardH = (rY - c0) + 8;
+        rY += 18;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Элементы карточки", "Визуальные модули"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
+        rY = c0 + 18;
         if (!HudConfig.INSTANCE.customBackgroundFile.isEmpty()) {
-            ModernSliderWidget sCustomAlpha = new ModernSliderWidget(innerX, viewY + rY, innerW, 24, "Плотность картинки: ", HudConfig.INSTANCE.customBackgroundAlpha, val -> String.format(Locale.ROOT, "%d%%", (int)(val * 100.0)), val -> {
+            ModernSliderWidget sCustomAlpha = new ModernSliderWidget(innerX, viewY + rY, innerW, 20, "Плотность картинки: ", HudConfig.INSTANCE.customBackgroundAlpha, val -> String.format(Locale.ROOT, "%d%%", (int)(val * 100.0)), val -> {
                 HudConfig.INSTANCE.customBackgroundAlpha = val.floatValue();
             }).setOnRelease(HudConfig::save);
             this.addCleanScroll(sCustomAlpha, rY, "Плотность картинки", "Прозрачность фонового изображения от 0 до 100%.", "Оптимально 70-100%.");
-            rY += 28;
+            rY += 23;
         }
-        ModernSliderWidget sAlpha = new ModernSliderWidget(innerX, viewY + rY, innerW, 24, "Прозрачность фона: ", HudConfig.INSTANCE.hudBackgroundAlpha, val -> String.format(Locale.ROOT, "%d%%", (int)(val * 100.0)), val -> {
+        ModernSliderWidget sAlpha = new ModernSliderWidget(innerX, viewY + rY, innerW, 20, "Прозрачность фона: ", HudConfig.INSTANCE.hudBackgroundAlpha, val -> String.format(Locale.ROOT, "%d%%", (int)(val * 100.0)), val -> {
             HudConfig.INSTANCE.hudBackgroundAlpha = val.floatValue();
         }).setOnRelease(HudConfig::save);
         this.addCleanScroll(sAlpha, rY, "Прозрачность фона", "Непрозрачность подложки карточки HUD.", "80-90% дают читаемый матовый фон.");
 
-        rY += 28;
-        ModernSliderWidget sRad = new ModernSliderWidget(innerX, viewY + rY, innerW, 24, "Скругление углов: ", (double)HudConfig.INSTANCE.cornerRadius / 20.0, val -> String.format(Locale.ROOT, "%d px", (int)Math.round(val * 20.0)), val -> {
+        rY += 23;
+        ModernSliderWidget sRad = new ModernSliderWidget(innerX, viewY + rY, innerW, 20, "Скругление углов: ", (double)HudConfig.INSTANCE.cornerRadius / 20.0, val -> String.format(Locale.ROOT, "%d px", (int)Math.round(val * 20.0)), val -> {
             HudConfig.INSTANCE.cornerRadius = (int)Math.round(val * 20.0);
         }).setOnRelease(HudConfig::save);
         this.addCleanScroll(sRad, rY, "Скругление углов", "Радиус углов карточки от 0 до 20 пикселей.", "8-12 px выглядит максимально аккуратно.");
 
-        rY += 28;
-        int resetW = 56;
-        int scaleW = innerW - resetW - 6;
+        rY += 23;
+        int resetW = 48;
+        int scaleW = innerW - resetW - 5;
         double initialScaleNorm = ((double)HudConfig.INSTANCE.hudScale - 0.2) / 3.8;
-        ModernSliderWidget sScale = new ModernSliderWidget(innerX, viewY + rY, scaleW, 24, "Масштаб HUD: ", initialScaleNorm, val -> String.format(Locale.ROOT, "%.2fx", 0.2 + val * 3.8), val -> {
+        ModernSliderWidget sScale = new ModernSliderWidget(innerX, viewY + rY, scaleW, 20, "Масштаб HUD: ", initialScaleNorm, val -> String.format(Locale.ROOT, "%.2fx", 0.2 + val * 3.8), val -> {
             float newScale = (float)(0.2 + val * 3.8);
             HudConfig.INSTANCE.hudScale = (float)Math.round(newScale * 20.0f) / 20.0f;
             this.recalculateHudDimensions();
         }).setOnRelease(HudConfig::save);
         this.addCleanScroll(sScale, rY, "Масштаб HUD", "Размер карточки трека на экране (0.2x - 4.0x).", "1.0x оптимально для большинства разрешений.");
 
-        ModernButtonWidget btnReset = new ModernButtonWidget(innerX + scaleW + 6, viewY + rY, resetW, 24, (class_2561)class_2561.method_43470("Сброс"), b -> {
+        ModernButtonWidget btnReset = new ModernButtonWidget(innerX + scaleW + 5, viewY + rY, resetW, 20, (class_2561)class_2561.method_43470("Сброс"), b -> {
             HudConfig.INSTANCE.resetToDefault();
             this.recalculateHudDimensions();
             this.hudX = HudConfig.INSTANCE.getAbsoluteX(this.field_22789, this.hudWidth);
@@ -1781,33 +1785,33 @@ extends class_437 {
         });
         this.addCleanScroll(btnReset, rY, "Сброс настроек HUD", "Возвращает стиль, масштаб и позицию по умолчанию.", "Удобно, если карточка ушла за край экрана.");
 
-        rY += 24;
-        cardH = (rY - c0) + 8;
+        rY += 20;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Геометрия и фон", "Прозрачность и размер"));
-        return c0 + cardH + 8;
+        return c0 + cardH + 6;
     }
 
     private int buildCleanTab1(int ry, int viewY, int innerX, int innerW) {
-        int colW = (innerW - 6) / 2;
-        int col2X = innerX + colW + 6;
-        int col2W = innerW - colW - 6;
+        int colW = (innerW - 5) / 2;
+        int col2X = innerX + colW + 5;
+        int col2W = innerW - colW - 5;
 
         int c0 = ry;
-        int rY = c0 + 22;
+        int rY = c0 + 18;
         String modeArrow = (this.activeDropdownId != null && "SUB_MODE".equals(this.activeDropdownId)) ? " \u25b2" : " \u25bc";
-        ModernButtonWidget btnMode = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Режим: " + this.getSubtitlesModeName() + modeArrow), b -> {
+        ModernButtonWidget btnMode = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Режим: " + this.getSubtitlesModeName() + modeArrow), b -> {
             this.openSubModeDropdown(b.method_46426(), b.method_46427(), b.method_25368());
         });
         this.addCleanScroll(btnMode, rY, "Режим субтитров", "Способ вывода текста: 2D, Караоке 2 стр., 3D или За игроком.", "Выберите подходящий режим из списка.");
 
         String animArrow = (this.activeDropdownId != null && "ANIMATION".equals(this.activeDropdownId)) ? " \u25b2" : " \u25bc";
-        ModernButtonWidget btnAnim = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Эффект: " + this.getAnimationName() + animArrow), b -> {
+        ModernButtonWidget btnAnim = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Эффект: " + this.getAnimationName() + animArrow), b -> {
             this.openAnimDropdown(b.method_46426(), b.method_46427(), b.method_25368());
         });
         this.addCleanScroll(btnAnim, rY, "Анимация слов", "Эффект появления и движения символов.", "Например: Караоке, Размытие, Взрыв или MiSide.");
 
-        rY += 24;
-        ModernButtonWidget btnOneWord = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("По 1 слову: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        rY += 21;
+        ModernButtonWidget btnOneWord = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("По 1 слову: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.subtitlesOneWordMode = !HudConfig.INSTANCE.subtitlesOneWordMode;
             HudConfig.save();
             this.triggerFeedback("Разбивка по 1 слову: " + (HudConfig.INSTANCE.subtitlesOneWordMode ? "§aВКЛ" : "§cВЫКЛ"), 0x38BDF8);
@@ -1817,7 +1821,7 @@ extends class_437 {
 
         boolean is3DAny = "WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_FOLLOW".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_BLOCK".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode) || "WORLD_SURFACE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
         if (is3DAny) {
-            ModernButtonWidget btnTest3D = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Тест 3D"), b -> {
+            ModernButtonWidget btnTest3D = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Тест 3D"), b -> {
                 if (YandexMusicHudMod.INSTANCE != null && YandexMusicHudMod.INSTANCE.getLyricsManager() != null) {
                     YandexMusicHudMod.INSTANCE.getLyricsManager().spawnTestBubble();
                 }
@@ -1825,7 +1829,7 @@ extends class_437 {
             });
             this.addCleanScroll(btnTest3D, rY, "Тест 3D субтитров", "Спавнит тестовую фразу в мире на 15 секунд.", "Удобно проверять дальность и масштаб в мире.");
         } else {
-            ModernButtonWidget btnReset2D = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Сброс позиции 2D"), b -> {
+            ModernButtonWidget btnReset2D = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Сброс позиции 2D"), b -> {
                 HudConfig.INSTANCE.sub2DPositionX = 0.5;
                 HudConfig.INSTANCE.sub2DPositionY = 0.82;
                 HudConfig.save();
@@ -1834,15 +1838,15 @@ extends class_437 {
             this.addCleanScroll(btnReset2D, rY, "Сброс позиции 2D", "Возвращает 2D-субтитры в нижний центр экрана.", "Предпросмотр можно также тащить мышкой.");
         }
 
-        rY += 24;
-        ModernButtonWidget btnEditor = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Редактор текста"), b -> {
+        rY += 21;
+        ModernButtonWidget btnEditor = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Редактор текста"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new LyricEditorScreen(this));
             }
         });
         this.addCleanScroll(btnEditor, rY, "Редактор субтитров", "Правка строк, таймингов и стиля текущего трека.", "Открывает отдельный полноэкранный редактор.");
 
-        ModernButtonWidget btnFont = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Выбор шрифта"), b -> {
+        ModernButtonWidget btnFont = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Выбор шрифта"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new FontSelectorScreen(this, HudConfig.INSTANCE.subtitlesFont, string -> {
                     HudConfig.INSTANCE.subtitlesFont = string;
@@ -1853,53 +1857,53 @@ extends class_437 {
         });
         this.addCleanScroll(btnFont, rY, "Выбор шрифта", "Шрифт субтитров с предпросмотром начертания.", "Поддерживаются встроенные и .ttf шрифты.");
 
-        rY += 20;
-        int cardH = (rY - c0) + 8;
+        rY += 18;
+        int cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Режим и стиль", ModernButtonWidget.stripSectionCodes(this.getSubtitlesModeName())));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
-        ModernButtonWidget btnBgText = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Фон текста: " + (HudConfig.INSTANCE.subtitlesBgEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        rY = c0 + 18;
+        ModernButtonWidget btnBgText = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Фон текста: " + (HudConfig.INSTANCE.subtitlesBgEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.subtitlesBgEnabled = !HudConfig.INSTANCE.subtitlesBgEnabled;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnBgText, rY, "Подложка текста", "Полупрозрачный прямоугольник за буквами.", "Помогает читать на ярком небе и текстурах.");
 
-        ModernButtonWidget btnShadow = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Тень текста: " + (HudConfig.INSTANCE.subtitlesTextShadow ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnShadow = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Тень текста: " + (HudConfig.INSTANCE.subtitlesTextShadow ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.subtitlesTextShadow = !HudConfig.INSTANCE.subtitlesTextShadow;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnShadow, rY, "Тень букв", "Контурная тень под символами субтитров.", "Делает шрифт чётким даже без подложки.");
 
-        rY += 24;
-        ModernButtonWidget btnF1 = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("В F1: " + (HudConfig.INSTANCE.subtitlesVisibleInF1 ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        rY += 21;
+        ModernButtonWidget btnF1 = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("В F1: " + (HudConfig.INSTANCE.subtitlesVisibleInF1 ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.subtitlesVisibleInF1 = !HudConfig.INSTANCE.subtitlesVisibleInF1;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnF1, rY, "Показ при F1", "Оставляет субтитры видимыми при скрытом HUD (F1).", "Отлично подходит для кинематографичных роликов.");
 
-        ModernButtonWidget btnOccl = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("За мобами: " + (HudConfig.INSTANCE.subtitlesSeeThrough ? "Сквозь" : "Скрывать")), b -> {
+        ModernButtonWidget btnOccl = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("За мобами: " + (HudConfig.INSTANCE.subtitlesSeeThrough ? "Сквозь" : "Скрывать")), b -> {
             HudConfig.INSTANCE.subtitlesSeeThrough = !HudConfig.INSTANCE.subtitlesSeeThrough;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnOccl, rY, "Перекрытие блоками/мобами", "Видны ли 3D-субтитры сквозь блоки и существ.", "«Скрывать» делает глубину в мире естественной.");
 
-        rY += 20;
-        cardH = (rY - c0) + 8;
+        rY += 18;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Отображение", "Читаемость"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
+        rY = c0 + 18;
         boolean is3DWorld = "WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
         if (is3DWorld) {
             String sprintLabel = !HudConfig.INSTANCE.sprintWordsEnabled ? "Откл." : (HudConfig.INSTANCE.sprintWordsChunkSize == 1 ? "1 сл." : "2 сл.");
-            ModernButtonWidget btnSprint = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("При беге: " + sprintLabel), b -> {
+            ModernButtonWidget btnSprint = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("При беге: " + sprintLabel), b -> {
                 if (!HudConfig.INSTANCE.sprintWordsEnabled) {
                     HudConfig.INSTANCE.sprintWordsEnabled = true;
                     HudConfig.INSTANCE.sprintWordsChunkSize = 1;
@@ -1914,76 +1918,76 @@ extends class_437 {
             this.addCleanScroll(btnSprint, rY, "Слова при беге", "Короткие порции слов во время спринта: ВЫКЛ / 1 / 2 слова.", "Динамично смотрится на скорости.");
 
             String trailArrow = (this.activeDropdownId != null && "TRAIL".equals(this.activeDropdownId)) ? " \u25b2" : " \u25bc";
-            ModernButtonWidget btnTrail = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Шлейф: " + HudConfig.INSTANCE.sprintWordsTrailLength + trailArrow), b -> {
+            ModernButtonWidget btnTrail = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Шлейф: " + HudConfig.INSTANCE.sprintWordsTrailLength + trailArrow), b -> {
                 this.openTrailDropdown(b.method_46426(), b.method_46427(), b.method_25368());
             });
             this.addCleanScroll(btnTrail, rY, "Шлейф слов", "Сколько слов остаётся парить за игроком (1-8).", "4-5 слов создают красивый воздушный след.");
-            rY += 24;
+            rY += 21;
         }
         double subScaleNorm = ((double)HudConfig.INSTANCE.subtitlesScale - 0.5) / 2.5;
-        ModernSliderWidget sSubScale = new ModernSliderWidget(innerX, viewY + rY, colW, 24, "Масштаб: ", Math.max(0.0, Math.min(1.0, subScaleNorm)), val -> String.format(Locale.ROOT, "%.1fx", 0.5 + val * 2.5), val -> {
+        ModernSliderWidget sSubScale = new ModernSliderWidget(innerX, viewY + rY, colW, 20, "Масштаб: ", Math.max(0.0, Math.min(1.0, subScaleNorm)), val -> String.format(Locale.ROOT, "%.1fx", 0.5 + val * 2.5), val -> {
             HudConfig.INSTANCE.subtitlesScale = (float)(0.5 + val * 2.5);
         }).setOnRelease(HudConfig::save);
         this.addCleanScroll(sSubScale, rY, "Масштаб субтитров", "Размер текста от 0.5x до 3.0x.", "1.0x - 1.2x комфортно для чтения.");
 
         double subDistNorm = ((double)HudConfig.INSTANCE.subtitlesDistance - 2.0) / 10.0;
-        ModernSliderWidget sDist = new ModernSliderWidget(col2X, viewY + rY, col2W, 24, "Дальность: ", Math.max(0.0, Math.min(1.0, subDistNorm)), val -> String.format(Locale.ROOT, "%.1f бл.", 2.0 + val * 10.0), val -> {
+        ModernSliderWidget sDist = new ModernSliderWidget(col2X, viewY + rY, col2W, 20, "Дальность: ", Math.max(0.0, Math.min(1.0, subDistNorm)), val -> String.format(Locale.ROOT, "%.1f бл.", 2.0 + val * 10.0), val -> {
             HudConfig.INSTANCE.subtitlesDistance = (float)(2.0 + val * 10.0);
         }).setOnRelease(HudConfig::save);
         this.addCleanScroll(sDist, rY, "Дистанция 3D", "Расстояние от камеры до 3D-субтитров (2 - 12 блоков).", "4.0 - 5.5 блоков не мешают обзору.");
 
         if (is3DWorld) {
-            rY += 28;
+            rY += 23;
             double sprintDistNorm = ((double)HudConfig.INSTANCE.sprintWordsDistance - 1.5) / 10.5;
-            ModernSliderWidget sSprintDist = new ModernSliderWidget(innerX, viewY + rY, colW, 24, "Дист. бега: ", Math.max(0.0, Math.min(1.0, sprintDistNorm)), val -> String.format(Locale.ROOT, "%.1f бл.", 1.5 + val * 10.5), val -> {
+            ModernSliderWidget sSprintDist = new ModernSliderWidget(innerX, viewY + rY, colW, 20, "Дист. бега: ", Math.max(0.0, Math.min(1.0, sprintDistNorm)), val -> String.format(Locale.ROOT, "%.1f бл.", 1.5 + val * 10.5), val -> {
                 HudConfig.INSTANCE.sprintWordsDistance = (float)(1.5 + val * 10.5);
             }).setOnRelease(HudConfig::save);
             this.addCleanScroll(sSprintDist, rY, "Дистанция при беге", "Удалённость порций слов при спринте.", "3.0 - 4.0 блоков удобно читать на ходу.");
 
             double sprintHeightNorm = ((double)HudConfig.INSTANCE.sprintWordsHeight + 1.0) / 2.0;
-            ModernSliderWidget sSprintHeight = new ModernSliderWidget(col2X, viewY + rY, col2W, 24, "Высота бега: ", Math.max(0.0, Math.min(1.0, sprintHeightNorm)), val -> String.format(Locale.ROOT, "%+.1f бл.", -1.0 + val * 2.0), val -> {
+            ModernSliderWidget sSprintHeight = new ModernSliderWidget(col2X, viewY + rY, col2W, 20, "Высота бега: ", Math.max(0.0, Math.min(1.0, sprintHeightNorm)), val -> String.format(Locale.ROOT, "%+.1f бл.", -1.0 + val * 2.0), val -> {
                 HudConfig.INSTANCE.sprintWordsHeight = (float)(-1.0 + val * 2.0);
             }).setOnRelease(HudConfig::save);
             this.addCleanScroll(sSprintHeight, rY, "Высота при беге", "Смещение слов выше или ниже уровня глаз.", "0.0 держит слова по центру взгляда.");
         }
 
-        rY += 24;
-        cardH = (rY - c0) + 8;
+        rY += 20;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Размер и дистанция", "Геометрия"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
+        rY = c0 + 18;
         double initialOffsetNorm = ((double)HudConfig.INSTANCE.subtitlesOffsetMs + 4000.0) / 8000.0;
-        int syncSliderW = innerW - 94;
-        ModernSliderWidget sSync = new ModernSliderWidget(innerX, viewY + rY, syncSliderW, 24, "Сдвиг: ", Math.max(0.0, Math.min(1.0, initialOffsetNorm)), val -> String.format(Locale.ROOT, "%+.1f с", -4.0 + val * 8.0), val -> {
+        int syncSliderW = innerW - 83;
+        ModernSliderWidget sSync = new ModernSliderWidget(innerX, viewY + rY, syncSliderW, 20, "Сдвиг: ", Math.max(0.0, Math.min(1.0, initialOffsetNorm)), val -> String.format(Locale.ROOT, "%+.1f с", -4.0 + val * 8.0), val -> {
             HudConfig.INSTANCE.subtitlesOffsetMs = (int)Math.round((-4.0 + val * 8.0) * 1000.0);
         }).setOnRelease(HudConfig::save);
         this.addCleanScroll(sSync, rY, "Сдвиг синхронизации", "Опережение или задержка текста от -4 до +4 секунд.", "Для Bluetooth-наушников часто подходит +0.3 - +0.5с.");
 
-        ModernButtonWidget bM = new ModernButtonWidget(innerX + syncSliderW + 4, viewY + rY, 28, 24, (class_2561)class_2561.method_43470("-0.5"), b -> {
+        ModernButtonWidget bM = new ModernButtonWidget(innerX + syncSliderW + 3, viewY + rY, 26, 20, (class_2561)class_2561.method_43470("-0.5"), b -> {
             HudConfig.INSTANCE.subtitlesOffsetMs = Math.max(-4000, HudConfig.INSTANCE.subtitlesOffsetMs - 500);
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(bM, rY, "Раньше на 0.5с", "Сдвигает субтитры на полсекунды назад.", "Если слова появляются поздно.");
 
-        ModernButtonWidget bZ = new ModernButtonWidget(innerX + syncSliderW + 34, viewY + rY, 26, 24, (class_2561)class_2561.method_43470("0с"), b -> {
+        ModernButtonWidget bZ = new ModernButtonWidget(innerX + syncSliderW + 31, viewY + rY, 22, 20, (class_2561)class_2561.method_43470("0с"), b -> {
             HudConfig.INSTANCE.subtitlesOffsetMs = 0;
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(bZ, rY, "Сбросить сдвиг", "Возвращает сдвиг синхронизации к 0.0 с.", "Стандарт для проводного звука.");
 
-        ModernButtonWidget bP = new ModernButtonWidget(innerX + syncSliderW + 62, viewY + rY, 32, 24, (class_2561)class_2561.method_43470("+0.5"), b -> {
+        ModernButtonWidget bP = new ModernButtonWidget(innerX + syncSliderW + 55, viewY + rY, 28, 20, (class_2561)class_2561.method_43470("+0.5"), b -> {
             HudConfig.INSTANCE.subtitlesOffsetMs = Math.min(4000, HudConfig.INSTANCE.subtitlesOffsetMs + 500);
             HudConfig.save();
             this.buildCleanWidgets();
         });
         this.addCleanScroll(bP, rY, "Позже на 0.5с", "Сдвигает субтитры на полсекунды вперёд.", "Компенсирует задержку Bluetooth.");
 
-        rY += 28;
-        ModernButtonWidget btnReloadLyrics = new ModernButtonWidget(innerX, viewY + rY, innerW, 20, (class_2561)class_2561.method_43470("Обновить текст трека"), b -> {
+        rY += 23;
+        ModernButtonWidget btnReloadLyrics = new ModernButtonWidget(innerX, viewY + rY, innerW, 18, (class_2561)class_2561.method_43470("Обновить текст трека"), b -> {
             if (YandexMusicHudMod.INSTANCE != null && YandexMusicHudMod.INSTANCE.getLyricsManager() != null) {
                 YandexMusicHudMod.INSTANCE.getLyricsManager().reloadCurrentTrack();
             }
@@ -1992,14 +1996,14 @@ extends class_437 {
         btnReloadLyrics.setSidebarIconId(14);
         this.addCleanScroll(btnReloadLyrics, rY, "Обновить текст", "Повторно запускает поиск субтитров для текущего трека.", "Полезно, если песня сменилась или текст загрузился не сразу.");
 
-        rY += 20;
-        cardH = (rY - c0) + 8;
+        rY += 18;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Синхронизация", String.format(Locale.ROOT, "%+.1f с", (double)HudConfig.INSTANCE.subtitlesOffsetMs / 1000.0)));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
-        ModernButtonWidget btnLiveStt = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Речь STT: " + (HudConfig.INSTANCE.liveSubtitlesEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        rY = c0 + 18;
+        ModernButtonWidget btnLiveStt = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Речь STT: " + (HudConfig.INSTANCE.liveSubtitlesEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.liveSubtitlesEnabled = !HudConfig.INSTANCE.liveSubtitlesEnabled;
             HudConfig.save();
             if (YandexMusicHudMod.INSTANCE != null && YandexMusicHudMod.INSTANCE.getLyricsManager() != null) {
@@ -2010,7 +2014,7 @@ extends class_437 {
         });
         this.addCleanScroll(btnLiveStt, rY, "Live-распознавание (STT)", "Распознаёт слова из аудио, если нет готового текста.", "Отключите, если нужны только готовые LRC-тексты.");
 
-        ModernButtonWidget btnLiveWord = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Live по словам: " + (HudConfig.INSTANCE.liveWordByWord ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnLiveWord = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Live по словам: " + (HudConfig.INSTANCE.liveWordByWord ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.liveWordByWord = !HudConfig.INSTANCE.liveWordByWord;
             HudConfig.save();
             this.triggerFeedback(HudConfig.INSTANCE.liveWordByWord ? "Показ по словам (Live): ВКЛ" : "Показ фразами (Live)", 0x38BDF8);
@@ -2018,9 +2022,9 @@ extends class_437 {
         });
         this.addCleanScroll(btnLiveWord, rY, "Live по словам", "Выводит распознанную речь по одному слову в реальном времени.", "При ВЫКЛ показывает сразу фразу целиком.");
 
-        rY += 24;
+        rY += 21;
         String curEngine = HudConfig.INSTANCE.liveSttEngine != null ? HudConfig.INSTANCE.liveSttEngine.toUpperCase(Locale.ROOT) : "AUTO";
-        ModernButtonWidget btnLiveEngine = new ModernButtonWidget(innerX, viewY + rY, innerW, 20, (class_2561)class_2561.method_43470("Движок распознавания: " + ModernButtonWidget.stripSectionCodes(HudEditScreen.formatEngineLabel(curEngine).replace("ИИ:", "").trim())), b -> {
+        ModernButtonWidget btnLiveEngine = new ModernButtonWidget(innerX, viewY + rY, innerW, 18, (class_2561)class_2561.method_43470("Движок распознавания: " + ModernButtonWidget.stripSectionCodes(HudEditScreen.formatEngineLabel(curEngine).replace("ИИ:", "").trim())), b -> {
             String c = HudConfig.INSTANCE.liveSttEngine != null ? HudConfig.INSTANCE.liveSttEngine.toUpperCase(Locale.ROOT) : "AUTO";
             String next = "AUTO".equals(c) ? "WHISPER" : ("WHISPER".equals(c) ? "GOOGLE" : "AUTO");
             if ("GOOGLE".equals(next) && !com.example.yandexmusichud.lyrics.LiveAudioSubtitleGenerator.hasGoogleSpeechKey()) {
@@ -2038,10 +2042,10 @@ extends class_437 {
         });
         this.addCleanScroll(btnLiveEngine, rY, "Движок STT", "Авто / Whisper (локальный без ключей) / Google (по API-ключу).", "Локальный Whisper работает полностью офлайн.");
 
-        rY += 20;
-        cardH = (rY - c0) + 8;
+        rY += 18;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Распознавание речи (Live)", "Локальный STT"));
-        return c0 + cardH + 8;
+        return c0 + cardH + 6;
     }
 
     private int buildCleanTab2(int ry, int viewY, int innerX, int innerW) {
@@ -2055,7 +2059,7 @@ extends class_437 {
             "Цвет активных поющихся слов в караоке."
         };
         int c0 = ry;
-        int rY = c0 + 22;
+        int rY = c0 + 18;
         int gap = 4;
         int c3W = (innerW - gap * 2) / 3;
         for (int i = 0; i < 6; ++i) {
@@ -2063,9 +2067,9 @@ extends class_437 {
             int row = i / 3;
             int col = i % 3;
             int bx = innerX + col * (c3W + gap);
-            int byRel = rY + row * 24;
+            int byRel = rY + row * 21;
             int bw = col == 2 ? (innerW - (c3W + gap) * 2) : c3W;
-            ModernButtonWidget btnTarget = new ModernButtonWidget(bx, viewY + byRel, bw, 20, (class_2561)class_2561.method_43470(targetNames[i]), b -> {
+            ModernButtonWidget btnTarget = new ModernButtonWidget(bx, viewY + byRel, bw, 18, (class_2561)class_2561.method_43470(targetNames[i]), b -> {
                 this.paletteTarget = tIdx;
                 if (this.paletteColorWheel != null) {
                     this.paletteColorWheel.setColorFromRgb(this.getCurrentTargetColor());
@@ -2075,28 +2079,28 @@ extends class_437 {
             btnTarget.setPrimary(this.paletteTarget == tIdx);
             this.addCleanScroll(btnTarget, byRel, "Выбор элемента: " + targetNames[i], targetDescs[i], "Нажмите и подберите оттенок на круге ниже.");
         }
-        rY += 24 + 20;
-        int cardH = (rY - c0) + 8;
+        rY += 21 + 18;
+        int cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Элемент для настройки", "6 зон"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
-        int wheelSize = Math.min(92, Math.max(76, innerW / 3));
+        rY = c0 + 18;
+        int wheelSize = Math.min(76, Math.max(64, innerW / 3));
         this.cleanWheelRelY = rY + 2;
         this.paletteColorWheel = new ColorWheelWidget(innerX + 2, viewY + this.cleanWheelRelY, wheelSize, this.getCurrentTargetColor(), rgb -> {
             this.setCurrentTargetColor((int)rgb);
         });
 
-        int rightX = innerX + wheelSize + 14;
-        int rightW = innerW - wheelSize - 14;
+        int rightX = innerX + wheelSize + 10;
+        int rightW = innerW - wheelSize - 10;
         this.cleanColorPreviewRelY = rY;
         this.cleanColorPreviewX = rightX;
         this.cleanColorPreviewW = rightW;
 
-        int sliderRelY = rY + 28;
+        int sliderRelY = rY + 24;
         double curBr = this.paletteColorWheel != null ? (double)this.paletteColorWheel.getBrightness() : 1.0;
-        ModernSliderWidget sliderBr = new ModernSliderWidget(rightX, viewY + sliderRelY, rightW, 24, "Яркость: ", curBr, val -> Math.round(val * 100.0) + "%", val -> {
+        ModernSliderWidget sliderBr = new ModernSliderWidget(rightX, viewY + sliderRelY, rightW, 20, "Яркость: ", curBr, val -> Math.round(val * 100.0) + "%", val -> {
             if (this.paletteColorWheel != null) {
                 this.paletteColorWheel.setBrightness(val.floatValue());
                 this.setCurrentTargetColor(this.paletteColorWheel.getRgb());
@@ -2105,11 +2109,11 @@ extends class_437 {
         sliderBr.setOnRelease(HudConfig::save);
         this.addCleanScroll(sliderBr, sliderRelY, "Яркость цвета", "Регулирует светлоту выбранного на круге оттенка.", "Позволяет получить тёмные или пастельные тона.");
 
-        int swatchRelY = rY + 56;
+        int swatchRelY = rY + 47;
         int[] presetRgbs = new int[]{0x38BDF8, 0x10B981, 0xA855F7, 0xF59E0B, 0xF43F5E, 0xF8FAFC};
         String[] presetNames = new String[]{"Неон", "Изумруд", "Аметист", "Золото", "Рубин", "Белый"};
-        int presetGap = 4;
-        int presetW = Math.max(16, (rightW - presetGap * 5) / 6);
+        int presetGap = 3;
+        int presetW = Math.max(14, (rightW - presetGap * 5) / 6);
         int curTargetRgb = this.getCurrentTargetColor() & 0xFFFFFF;
         for (int pi = 0; pi < presetRgbs.length; ++pi) {
             final int presetRgb = presetRgbs[pi];
@@ -2117,8 +2121,8 @@ extends class_437 {
             boolean isCurPreset = curTargetRgb == presetRgb;
             String swatchMark = isCurPreset ? (presetRgb == 0xF8FAFC || presetRgb == 0xF59E0B ? "§0✓" : "§f✓") : "";
             int px = rightX + pi * (presetW + presetGap);
-            int pw = pi == 5 ? Math.max(16, rightX + rightW - px) : presetW;
-            ModernButtonWidget btnPreset = new ModernButtonWidget(px, viewY + swatchRelY, pw, 18, (class_2561)class_2561.method_43470(swatchMark), b -> {
+            int pw = pi == 5 ? Math.max(14, rightX + rightW - px) : presetW;
+            ModernButtonWidget btnPreset = new ModernButtonWidget(px, viewY + swatchRelY, pw, 16, (class_2561)class_2561.method_43470(swatchMark), b -> {
                 this.setCurrentTargetColor(presetRgb);
                 if (this.paletteColorWheel != null) {
                     this.paletteColorWheel.setColorFromRgb(presetRgb);
@@ -2132,8 +2136,8 @@ extends class_437 {
             this.addCleanScroll(btnPreset, swatchRelY, "Пресет: " + presetName, "Быстрая установка фирменного оттенка.", "Нажмите, чтобы применить цвет.");
         }
 
-        int resetRelY = rY + 78;
-        ModernButtonWidget btnResetCol = new ModernButtonWidget(rightX, viewY + resetRelY, rightW, 20, (class_2561)class_2561.method_43470("Сбросить цвет элемента"), b -> {
+        int resetRelY = rY + 66;
+        ModernButtonWidget btnResetCol = new ModernButtonWidget(rightX, viewY + resetRelY, rightW, 18, (class_2561)class_2561.method_43470("Сбросить цвет элемента"), b -> {
             switch (this.paletteTarget) {
                 case 0 -> HudConfig.INSTANCE.configBackgroundColor = 0x0A0D14;
                 case 1 -> HudConfig.INSTANCE.hudBackgroundColor = 0x0A0D14;
@@ -2150,22 +2154,22 @@ extends class_437 {
         });
         this.addCleanScroll(btnResetCol, resetRelY, "Сброс цвета", "Возвращает исходный цвет только для выбранного элемента.", "Остальные цвета сохранятся.");
 
-        int contentBottom = Math.max(this.cleanWheelRelY + wheelSize, resetRelY + 20);
-        cardH = (contentBottom - c0) + 8;
+        int contentBottom = Math.max(this.cleanWheelRelY + wheelSize, resetRelY + 18);
+        cardH = (contentBottom - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Цвет и яркость", String.format(Locale.ROOT, "#%06X", this.getCurrentTargetColor() & 0xFFFFFF)));
-        return c0 + cardH + 8;
+        return c0 + cardH + 6;
     }
 
     private int buildCleanTab3(int ry, int viewY, int innerX, int innerW) {
-        int colW = (innerW - 6) / 2;
-        int col2X = innerX + colW + 6;
-        int col2W = innerW - colW - 6;
+        int colW = (innerW - 5) / 2;
+        int col2X = innerX + colW + 5;
+        int col2W = innerW - colW - 5;
 
         int c0 = ry;
-        int rY = c0 + 22;
+        int rY = c0 + 18;
         this.cleanSessionCardRelY = rY;
-        int shareW = 64;
-        ModernButtonWidget btnShare = new ModernButtonWidget(innerX + innerW - shareW, viewY + rY + 9, shareW, 20, (class_2561)class_2561.method_43470("В чат"), b -> {
+        int shareW = 54;
+        ModernButtonWidget btnShare = new ModernButtonWidget(innerX + innerW - shareW, viewY + rY + 8, shareW, 18, (class_2561)class_2561.method_43470("В чат"), b -> {
             boolean sent = SessionStatsManager.INSTANCE.shareStatsToChat();
             if (sent) {
                 this.triggerFeedback("Статистика отправлена в чат", 0x10B981);
@@ -2174,15 +2178,15 @@ extends class_437 {
             }
         });
         btnShare.setPrimary(true);
-        this.addCleanScroll(btnShare, rY + 9, "Поделиться в чат", "Публикует вашу музыкальную статистику сессии в игровой чат.", "Покажите друзьям, сколько треков вы прослушали.");
-        rY += 38;
-        int cardH = (rY - c0) + 8;
+        this.addCleanScroll(btnShare, rY + 8, "Поделиться в чат", "Публикует вашу музыкальную статистику сессии в игровой чат.", "Покажите друзьям, сколько треков вы прослушали.");
+        rY += 34;
+        int cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Статистика сессии", SessionStatsManager.INSTANCE.getTotalTracksPlayed() + " треков"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
-        ModernButtonWidget btnDucking = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Приглушение: " + (HudConfig.INSTANCE.smartDuckingEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        rY = c0 + 18;
+        ModernButtonWidget btnDucking = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Приглушение: " + (HudConfig.INSTANCE.smartDuckingEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.smartDuckingEnabled = !HudConfig.INSTANCE.smartDuckingEnabled;
             HudConfig.save();
             this.triggerFeedback("Приглушение музыки: " + (HudConfig.INSTANCE.smartDuckingEnabled ? "§aВКЛ" : "§cВЫКЛ"), 0x38BDF8);
@@ -2190,7 +2194,7 @@ extends class_437 {
         });
         this.addCleanScroll(btnDucking, rY, "Умное приглушение", "Убавляет громкость музыки во время речи в Simple Voice Chat.", "Позволяет комфортно слышать тиммейтов.");
 
-        ModernButtonWidget btnAudioAnalysis = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Анализ звука: " + (HudConfig.INSTANCE.audioAnalysisEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnAudioAnalysis = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Анализ звука: " + (HudConfig.INSTANCE.audioAnalysisEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.audioAnalysisEnabled = !HudConfig.INSTANCE.audioAnalysisEnabled;
             HudConfig.save();
             this.triggerFeedback("Анализ звука: " + (HudConfig.INSTANCE.audioAnalysisEnabled ? "§aВКЛ" : "§cВЫКЛ"), 0x38BDF8);
@@ -2198,8 +2202,8 @@ extends class_437 {
         });
         this.addCleanScroll(btnAudioAnalysis, rY, "Акустический анализ", "Сверяет системный звук с текстом для точной синхронизации.", "Выключите, чтобы не захватывать системный звук.");
 
-        rY += 24;
-        ModernButtonWidget btnPulseSync = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("PulseSync: " + (HudConfig.INSTANCE.pulseSyncIntegration ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        rY += 21;
+        ModernButtonWidget btnPulseSync = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("PulseSync: " + (HudConfig.INSTANCE.pulseSyncIntegration ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.pulseSyncIntegration = !HudConfig.INSTANCE.pulseSyncIntegration;
             HudConfig.save();
             this.triggerFeedback("PulseSync интеграция: " + (HudConfig.INSTANCE.pulseSyncIntegration ? "§aВКЛ" : "§cВЫКЛ"), 0x38BDF8);
@@ -2207,7 +2211,7 @@ extends class_437 {
         });
         this.addCleanScroll(btnPulseSync, rY, "PulseSync интеграция", "Прямое подключение к десктопной Яндекс Музыке.", "Даёт максимально точные миллисекундные тайминги.");
 
-        ModernButtonWidget btnSafeMode = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Стрим-поток: " + (HudConfig.INSTANCE.safeMode ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnSafeMode = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Стрим-поток: " + (HudConfig.INSTANCE.safeMode ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.safeMode = !HudConfig.INSTANCE.safeMode;
             HudConfig.save();
             this.triggerFeedback("Безопасный режим: " + (HudConfig.INSTANCE.safeMode ? "§aВКЛ" : "§cВЫКЛ"), 0x38BDF8);
@@ -2215,19 +2219,19 @@ extends class_437 {
         });
         this.addCleanScroll(btnSafeMode, rY, "Потоковый режим комнаты", "Автоматически подгружает трек друзьям в комнате совместного прослушивания.", "Не требует вручную скачивать аудиофайлы.");
 
-        rY += 20;
-        cardH = (rY - c0) + 8;
+        rY += 18;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Звук и синхронизация", "Интеграции"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
+        rY = c0 + 18;
         this.cleanBadgePreviewRelY = rY;
         this.cleanBadgePreviewRelX = innerX;
         this.cleanBadgePreviewW = innerW;
-        rY += 32;
+        rY += 29;
 
-        ModernButtonWidget btnNametagBadge = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Над головой: " + (HudConfig.INSTANCE.playerNametagBadge ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnNametagBadge = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Над головой: " + (HudConfig.INSTANCE.playerNametagBadge ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             boolean next = !HudConfig.INSTANCE.playerNametagBadge;
             HudConfig.INSTANCE.playerNametagBadge = next;
             HudConfig.INSTANCE.showOwnNametagBadge = next;
@@ -2237,7 +2241,7 @@ extends class_437 {
         });
         this.addCleanScroll(btnNametagBadge, rY, "Бейдж над головой", "Показывает аккуратный бейдж слушателя рядом с ником.", "Видно вам и другим игрокам с модом.");
 
-        ModernButtonWidget btnTabBadge = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("В табе: " + (HudConfig.INSTANCE.tabBadgeEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+        ModernButtonWidget btnTabBadge = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("В табе: " + (HudConfig.INSTANCE.tabBadgeEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
             HudConfig.INSTANCE.tabBadgeEnabled = !HudConfig.INSTANCE.tabBadgeEnabled;
             HudConfig.save();
             this.triggerFeedback("Иконка в табе: " + (HudConfig.INSTANCE.tabBadgeEnabled ? "§aВКЛ" : "§cВЫКЛ"), 0x38BDF8);
@@ -2245,31 +2249,31 @@ extends class_437 {
         });
         this.addCleanScroll(btnTabBadge, rY, "Иконка в табе", "Отображает значок мода перед ником в списке игроков (Tab).", "Совместимо со стандартными серверными плагинами.");
 
-        rY += 20;
-        cardH = (rY - c0) + 8;
+        rY += 18;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Оформление игроков", "Бейджи"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
-        ModernButtonWidget btnLocalMusic = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Моя музыка (Плеер)"), b -> {
+        rY = c0 + 18;
+        ModernButtonWidget btnLocalMusic = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Моя музыка (Плеер)"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new LocalMusicScreen(this));
             }
         });
         this.addCleanScroll(btnLocalMusic, rY, "Локальный плеер", "Воспроизведение собственных файлов .mp3 и .wav.", "Работает автономно без браузера.");
 
-        ModernButtonWidget btnYmSettings = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Яндекс Музыка API"), b -> {
+        ModernButtonWidget btnYmSettings = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Яндекс Музыка API"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new YandexMusicSettingsScreen(this));
             }
         });
         this.addCleanScroll(btnYmSettings, rY, "Яндекс Музыка API", "Настройка токена и прямого подключения к сервису.", "Для получения точных текстов и управления треками.");
 
-        rY += 24;
+        rY += 21;
         boolean inRoom = PlayerBadgeManager.INSTANCE.isInRoom();
         String roomText = inRoom ? ("Комната: " + PlayerBadgeManager.INSTANCE.getCurrentRoom()) : "Слушать вместе (Комната)";
-        ModernButtonWidget btnSyncRoom = new ModernButtonWidget(innerX, viewY + rY, innerW, 20, (class_2561)class_2561.method_43470(roomText), b -> {
+        ModernButtonWidget btnSyncRoom = new ModernButtonWidget(innerX, viewY + rY, innerW, 18, (class_2561)class_2561.method_43470(roomText), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new MusicSyncScreen(this));
             }
@@ -2279,10 +2283,10 @@ extends class_437 {
         }
         this.addCleanScroll(btnSyncRoom, rY, "Совместное прослушивание", "Комната Music Sync: слушайте музыку синхронно с друзьями.", "Поддержка общего потока и списка участников.");
 
-        rY += 20;
-        cardH = (rY - c0) + 8;
+        rY += 18;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Плеер и сервисы", "Внешние модули"));
-        return c0 + cardH + 8;
+        return c0 + cardH + 6;
     }
 
     private void refreshAfterProfileChange() {
@@ -2297,28 +2301,28 @@ extends class_437 {
     }
 
     private int buildCleanTab4Profiles(int ry, int viewY, int innerX, int innerW) {
-        int colW = (innerW - 6) / 2;
-        int col2X = innerX + colW + 6;
-        int col2W = innerW - colW - 6;
+        int colW = (innerW - 5) / 2;
+        int col2X = innerX + colW + 5;
+        int col2W = innerW - colW - 5;
 
         SettingsProfileManager.SettingsProfile active = SettingsProfileManager.getActiveProfile();
         boolean isDefault = SettingsProfileManager.DEFAULT_PROFILE_NAME.equalsIgnoreCase(active.name);
 
         int c0 = ry;
-        int rY = c0 + 22;
+        int rY = c0 + 18;
         this.cleanActiveProfileBannerRelY = rY;
         this.cleanActiveProfileBannerX = innerX;
         this.cleanActiveProfileBannerW = innerW;
-        rY += 32;
+        rY += 29;
 
-        ModernButtonWidget btnSaveProf = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Сохранить"), b -> {
+        ModernButtonWidget btnSaveProf = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Сохранить"), b -> {
             SettingsProfileManager.syncActiveProfileFromConfig();
             this.triggerFeedback("Профиль «" + active.name + "» сохранён", active.accentColor);
             this.buildCleanWidgets();
         });
         this.addCleanScroll(btnSaveProf, rY, "Сохранить в профиль", "Фиксирует текущие настройки HUD и субтитров в активном профиле.", "Токены и интеграции хранятся отдельно.");
 
-        ModernButtonWidget btnDupProf = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Дублировать"), b -> {
+        ModernButtonWidget btnDupProf = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Дублировать"), b -> {
             SettingsProfileManager.SettingsProfile dup = SettingsProfileManager.duplicateProfile(active.name);
             this.refreshAfterProfileChange();
             this.triggerFeedback("Создана копия: " + dup.name, dup.accentColor);
@@ -2326,8 +2330,8 @@ extends class_437 {
         });
         this.addCleanScroll(btnDupProf, rY, "Дублировать профиль", "Создаёт независимую копию активного профиля.", "Удобно для экспериментов со стилями.");
 
-        rY += 24;
-        ModernButtonWidget btnExport = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Копировать код"), b -> {
+        rY += 21;
+        ModernButtonWidget btnExport = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Копировать код"), b -> {
             String code = SettingsProfileManager.exportProfileCode(active.name);
             try {
                 class_310 mc = class_310.method_1551();
@@ -2343,7 +2347,7 @@ extends class_437 {
         });
         this.addCleanScroll(btnExport, rY, "Экспорт профиля", "Копирует компактный код MSPROF1:... в буфер обмена.", "Поделитесь кодом с друзьями — без токенов и ключей.");
 
-        ModernButtonWidget btnImport = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Импорт из буфера"), b -> {
+        ModernButtonWidget btnImport = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Импорт из буфера"), b -> {
             String clip = "";
             try {
                 class_310 mc = class_310.method_1551();
@@ -2367,14 +2371,14 @@ extends class_437 {
         });
         this.addCleanScroll(btnImport, rY, "Импорт из буфера", "Создаёт и включает профиль из кода MSPROF1:... в буфере.", "Опционально возьмёт имя из поля ниже.");
 
-        rY += 20;
-        int cardH = (rY - c0) + 8;
+        rY += 18;
+        int cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Активный профиль", isDefault ? "Базовый" : "Пользовательский"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
-        ModernTextFieldWidget nameField = new ModernTextFieldWidget(this.field_22793, innerX, viewY + rY, innerW, 20, (class_2561)class_2561.method_43470("Имя профиля"));
+        rY = c0 + 18;
+        ModernTextFieldWidget nameField = new ModernTextFieldWidget(this.field_22793, innerX, viewY + rY, innerW, 18, (class_2561)class_2561.method_43470("Имя профиля"));
         nameField.setPlaceholder("Например: Стрим, PvP, Ночь...");
         nameField.method_1880(24);
         nameField.method_1852(this.cleanProfileNameDraft);
@@ -2384,8 +2388,8 @@ extends class_437 {
         this.cleanProfileNameField = nameField;
         this.addCleanScroll(nameField, rY, "Название профиля", "Введите имя для создания нового или переименования активного.", "До 24 символов.");
 
-        rY += 24;
-        ModernButtonWidget btnCreate = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Создать"), b -> {
+        rY += 21;
+        ModernButtonWidget btnCreate = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Создать"), b -> {
             SettingsProfileManager.SettingsProfile created = SettingsProfileManager.createProfile(this.cleanProfileNameDraft);
             this.cleanProfileNameDraft = "";
             this.triggerFeedback("Создан профиль: " + created.name, created.accentColor);
@@ -2394,7 +2398,7 @@ extends class_437 {
         btnCreate.setPrimary(true);
         this.addCleanScroll(btnCreate, rY, "Создать профиль", "Создаёт новый профиль с текущими настройками.", "Если поле пустое, имя выберется автоматически.");
 
-        ModernButtonWidget btnRename = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Переименовать"), b -> {
+        ModernButtonWidget btnRename = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Переименовать"), b -> {
             if (SettingsProfileManager.renameProfile(active.name, this.cleanProfileNameDraft)) {
                 String renamed = SettingsProfileManager.getActiveProfile().name;
                 this.cleanProfileNameDraft = "";
@@ -2407,21 +2411,21 @@ extends class_437 {
         btnRename.field_22763 = !isDefault;
         this.addCleanScroll(btnRename, rY, "Переименовать профиль", "Задаёт новое имя текущему пользовательскому профилю.", "Профиль «Основной» защищён от переименования.");
 
-        rY += 20;
-        cardH = (rY - c0) + 8;
+        rY += 18;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Создать или переименовать", "До 24 символов"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
+        rY = c0 + 18;
         List<SettingsProfileManager.SettingsProfile> all = SettingsProfileManager.listProfiles();
         for (SettingsProfileManager.SettingsProfile p : all) {
             boolean isActive = p.name.equalsIgnoreCase(active.name);
             boolean canDelete = !SettingsProfileManager.DEFAULT_PROFILE_NAME.equalsIgnoreCase(p.name) && all.size() > 1;
-            int delW = 22;
+            int delW = 19;
             int rowBtnW = canDelete ? (innerW - delW - 4) : innerW;
             String rowLabel = isActive ? (p.name + "  • Активен") : p.name;
-            ModernButtonWidget btnProf = new ModernButtonWidget(innerX, viewY + rY, rowBtnW, 22, (class_2561)class_2561.method_43470(rowLabel), b -> {
+            ModernButtonWidget btnProf = new ModernButtonWidget(innerX, viewY + rY, rowBtnW, 19, (class_2561)class_2561.method_43470(rowLabel), b -> {
                 if (!isActive && SettingsProfileManager.switchProfile(p.name)) {
                     this.refreshAfterProfileChange();
                     this.triggerFeedback("Профиль: " + p.name, p.accentColor);
@@ -2432,7 +2436,7 @@ extends class_437 {
             this.addCleanScroll(btnProf, rY, "Профиль: " + p.name, SettingsProfileManager.buildProfileSummary(p), isActive ? "Текущий активный профиль." : "Нажмите, чтобы переключиться.");
 
             if (canDelete) {
-                ModernButtonWidget btnDel = new ModernButtonWidget(innerX + rowBtnW + 4, viewY + rY, delW, 22, (class_2561)class_2561.method_43470("×"), b -> {
+                ModernButtonWidget btnDel = new ModernButtonWidget(innerX + rowBtnW + 4, viewY + rY, delW, 19, (class_2561)class_2561.method_43470("×"), b -> {
                     if (SettingsProfileManager.deleteProfile(p.name)) {
                         this.refreshAfterProfileChange();
                         this.triggerFeedback("Профиль «" + p.name + "» удалён", 0xF43F5E);
@@ -2442,24 +2446,24 @@ extends class_437 {
                 btnDel.setDestructiveStyle(true);
                 this.addCleanScroll(btnDel, rY, "Удалить «" + p.name + "»", "Безвозвратно удаляет выбранный профиль.", "Профиль «Основной» удалить нельзя.");
             }
-            rY += 25;
+            rY += 22;
         }
         if (!all.isEmpty()) {
             rY -= 3;
         }
-        cardH = (rY - c0) + 8;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Все профили", all.size() + " шт."));
-        return c0 + cardH + 8;
+        return c0 + cardH + 6;
     }
 
     private int buildCleanTab5(int ry, int viewY, int innerX, int innerW) {
-        int colW = (innerW - 6) / 2;
-        int col2X = innerX + colW + 6;
-        int col2W = innerW - colW - 6;
+        int colW = (innerW - 5) / 2;
+        int col2X = innerX + colW + 5;
+        int col2W = innerW - colW - 5;
 
         int c0 = ry;
-        int rY = c0 + 22;
-        ModernButtonWidget btnFav = new ModernButtonWidget(innerX, viewY + rY, colW, 24, (class_2561)class_2561.method_43470("Избранные треки"), b -> {
+        int rY = c0 + 18;
+        ModernButtonWidget btnFav = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Избранные треки"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new FavoritesScreen(this));
             }
@@ -2467,7 +2471,7 @@ extends class_437 {
         btnFav.setSidebarIconId(11);
         this.addCleanScroll(btnFav, rY, "Избранное", "Каталог сохранённых и отмеченных вами композиций.", "Быстрый переход к любимым трекам.");
 
-        ModernButtonWidget btnKeys = new ModernButtonWidget(col2X, viewY + rY, col2W, 24, (class_2561)class_2561.method_43470("Горячие клавиши"), b -> {
+        ModernButtonWidget btnKeys = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Горячие клавиши"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new KeybindSetupScreen(this));
             }
@@ -2475,8 +2479,8 @@ extends class_437 {
         btnKeys.setSidebarIconId(12);
         this.addCleanScroll(btnKeys, rY, "Горячие клавиши", "Назначение клавиш управления музыкой и радиальным меню.", "Полный контроль во время игры.");
 
-        rY += 28;
-        ModernButtonWidget btnDiag = new ModernButtonWidget(innerX, viewY + rY, colW, 24, (class_2561)class_2561.method_43470("Диагностика"), b -> {
+        rY += 23;
+        ModernButtonWidget btnDiag = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("Диагностика"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new SystemDiagnosticsScreen(this, new KeybindSetupScreen(this)));
             }
@@ -2484,7 +2488,7 @@ extends class_437 {
         btnDiag.setSidebarIconId(13);
         this.addCleanScroll(btnDiag, rY, "Диагностика системы", "Проверка SMTC-помощника, OpenBLAS Whisper и поиска текстов.", "Поможет быстро найти причину сбоев.");
 
-        ModernButtonWidget btnTwitch = new ModernButtonWidget(col2X, viewY + rY, col2W, 24, (class_2561)class_2561.method_43470("Twitch интеграция"), b -> {
+        ModernButtonWidget btnTwitch = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("Twitch интеграция"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new TwitchSettingsScreen(this));
             }
@@ -2494,8 +2498,8 @@ extends class_437 {
         }
         this.addCleanScroll(btnTwitch, rY, "Twitch стрим", "Настройка подключения канала, плашек подписок и наград.", "Специальные инструменты для стримеров.");
 
-        rY += 28;
-        ModernButtonWidget btnDa = new ModernButtonWidget(innerX, viewY + rY, colW, 24, (class_2561)class_2561.method_43470("DonationAlerts"), b -> {
+        rY += 23;
+        ModernButtonWidget btnDa = new ModernButtonWidget(innerX, viewY + rY, colW, 20, (class_2561)class_2561.method_43470("DonationAlerts"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new DonationAlertsSettingsScreen(this));
             }
@@ -2505,26 +2509,26 @@ extends class_437 {
         }
         this.addCleanScroll(btnDa, rY, "DonationAlerts", "Настройка уведомлений о донатах и токена интеграции.", "Красивые плашки в HUD во время стрима.");
 
-        ModernButtonWidget btnAuthor = new ModernButtonWidget(col2X, viewY + rY, col2W, 24, (class_2561)class_2561.method_43470("О моде и авторе"), b -> {
+        ModernButtonWidget btnAuthor = new ModernButtonWidget(col2X, viewY + rY, col2W, 20, (class_2561)class_2561.method_43470("О моде и авторе"), b -> {
             if (this.field_22787 != null) {
                 this.field_22787.method_1507((class_437)new NiaAuthorScreen(this));
             }
         });
         this.addCleanScroll(btnAuthor, rY, "О моде и авторе", "Версия мода, список изменений и страница автора.", "Нажмите, чтобы открыть экран автора.");
 
-        rY += 24;
-        int cardH = (rY - c0) + 8;
+        rY += 20;
+        int cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Дополнительные экраны", "Окна и интеграции"));
-        ry = c0 + cardH + 8;
+        ry = c0 + cardH + 6;
 
         c0 = ry;
-        rY = c0 + 22;
-        ModernButtonWidget btnSwitchClassic = new ModernButtonWidget(innerX, viewY + rY, colW, 22, (class_2561)class_2561.method_43470("Вернуть классический UI"), b -> {
+        rY = c0 + 18;
+        ModernButtonWidget btnSwitchClassic = new ModernButtonWidget(innerX, viewY + rY, colW, 19, (class_2561)class_2561.method_43470("Вернуть классический UI"), b -> {
             this.toggleSettingsUiStyle();
         });
         this.addCleanScroll(btnSwitchClassic, rY, "Классический интерфейс", "Возвращает прежнюю компактную панель с боковым доком.", "Новый вид можно вернуть кнопкой «Новый» или /musicsubtitles ui.");
 
-        ModernButtonWidget btnResetAll = new ModernButtonWidget(col2X, viewY + rY, col2W, 22, (class_2561)class_2561.method_43470("Сбросить настройки HUD"), b -> {
+        ModernButtonWidget btnResetAll = new ModernButtonWidget(col2X, viewY + rY, col2W, 19, (class_2561)class_2561.method_43470("Сбросить настройки HUD"), b -> {
             HudConfig.INSTANCE.resetToDefault();
             this.recalculateHudDimensions();
             this.hudX = HudConfig.INSTANCE.getAbsoluteX(this.field_22789, this.hudWidth);
@@ -2536,10 +2540,10 @@ extends class_437 {
         btnResetAll.setDestructiveStyle(true);
         this.addCleanScroll(btnResetAll, rY, "Сброс настроек HUD", "Сбрасывает расположение, цвета и параметры по умолчанию.", "Используйте для чистого старта.");
 
-        rY += 22;
-        cardH = (rY - c0) + 8;
+        rY += 19;
+        cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Интерфейс и сброс", "Управление окном"));
-        return c0 + cardH + 8;
+        return c0 + cardH + 6;
     }
 
     private void syncCleanScrollPositions() {
@@ -2579,10 +2583,11 @@ extends class_437 {
         this.activeDropdownCallback = onSelect;
         this.activeDropdownScroll = 0;
         int count = this.activeDropdownItems.size();
-        int maxVis = Math.min(count, Math.max(4, Math.min(8, (this.field_22790 - 40) / 18)));
+        int rowH = this.isCleanUi() ? 16 : 18;
+        int maxVis = Math.min(count, Math.max(4, Math.min(8, (this.field_22790 - 40) / rowH)));
         this.activeDropdownMaxVisible = maxVis;
-        int btnH = this.isCleanUi() ? 20 : 19;
-        int dropH = maxVis * 18 + 6;
+        int btnH = this.isCleanUi() ? 18 : 19;
+        int dropH = maxVis * rowH + 6;
         this.activeDropdownH = dropH;
         if (btnY + btnH + dropH > this.field_22790 - 8) {
             this.activeDropdownY = Math.max(6, btnY - dropH - 2);
@@ -2899,36 +2904,32 @@ extends class_437 {
         if (brandHover) {
             MusicHudRenderer.renderRoundedRect(context, px + 4, py + 4, sbW - 8, hdrH - 6, 5, 0x261E293B);
         }
-        int iconX = px + 8;
-        int iconY = py + 7;
-        MusicHudRenderer.renderRoundedRect(context, iconX, iconY, 20, 20, 5, 0xCC141B29);
-        MusicHudRenderer.renderRoundedBorder(context, iconX, iconY, 20, 20, 5, 0x3838BDF8, 0x2238BDF8);
+        int iconX = px + 6;
+        int iconY = py + 5;
+        MusicHudRenderer.renderRoundedRect(context, iconX, iconY, 16, 16, 4, 0xCC141B29);
+        MusicHudRenderer.renderRoundedBorder(context, iconX, iconY, 16, 16, 4, 0x3838BDF8, 0x2238BDF8);
         try {
-            context.method_25291(class_10799.field_56883, MOD_ICON, iconX + 3, iconY + 3, 0.0f, 0.0f, 14, 14, 14, 14, 0xFFFFFFFF);
+            context.method_25291(class_10799.field_56883, MOD_ICON, iconX + 2, iconY + 2, 0.0f, 0.0f, 12, 12, 12, 12, 0xFFFFFFFF);
         } catch (Throwable ignored) {
-            MusicHudRenderer.renderRoundedRect(context, iconX + 3, iconY + 3, 14, 14, 3, 0xFF38BDF8);
-            context.method_51433(this.field_22793, "♪", iconX + 7, iconY + 6, -1, false);
+            MusicHudRenderer.renderRoundedRect(context, iconX + 2, iconY + 2, 12, 12, 2, 0xFF38BDF8);
+            context.method_51433(this.field_22793, "♪", iconX + 5, iconY + 4, -1, false);
         }
-        context.method_51433(this.field_22793, "Music", px + 33, py + 8, 0xFFF8FAFC, false);
-        context.method_51433(this.field_22793, brandHover ? "О моде \u2192" : "v2.8.1", px + 33, py + 18, brandHover ? 0xFF38BDF8 : 0xFF64748B, false);
-        context.method_25294(px + 8, py + 63, px + sbW - 8, py + 64, 0x2094A3B8);
+        context.method_51433(this.field_22793, "Music", px + 26, py + 5, 0xFFF8FAFC, false);
+        context.method_51433(this.field_22793, brandHover ? "О моде \u2192" : "v2.8.1", px + 26, py + 15, brandHover ? 0xFF38BDF8 : 0xFF64748B, false);
+        context.method_25294(px + 7, py + 51, px + sbW - 7, py + 52, 0x2094A3B8);
 
-        context.method_51433(this.field_22793, this.getTabHeaderTitle(), viewX + 12, py + 7, 0xFFF8FAFC, false);
-        String headerSub = this.trimCleanLine(this.getTabHeaderSubtitle(), Math.max(40, pw - sbW - 108));
-        if (!headerSub.isEmpty()) {
-            context.method_51433(this.field_22793, headerSub, viewX + 12, py + 19, 0xFF64748B, false);
-        }
+        context.method_51433(this.field_22793, this.getTabHeaderTitle(), viewX + 10, py + 9, 0xFFF8FAFC, false);
 
-        int navStartY = py + (ph >= 260 ? 68 : 66);
-        int navH = ph >= 260 ? 21 : 18;
-        int navStep = ph >= 260 ? 23 : 19;
+        int navStartY = py + 55;
+        int navH = ph >= 230 ? 18 : 16;
+        int navStep = ph >= 230 ? 20 : 17;
         float targetNavY = (float)(navStartY + Math.max(0, Math.min(5, this.currentTab)) * navStep);
         if (this.cleanNavIndicatorY < 0.0f || Math.abs(this.cleanNavIndicatorY - targetNavY) > 160.0f) {
             this.cleanNavIndicatorY = targetNavY;
         } else {
             this.cleanNavIndicatorY += (targetNavY - this.cleanNavIndicatorY) * Math.min(1.0f, dtSec * 20.0f);
         }
-        MusicHudRenderer.renderRoundedRect(context, px + 6, Math.round(this.cleanNavIndicatorY), sbW - 12, navH, 5, 0x1838BDF8);
+        MusicHudRenderer.renderRoundedRect(context, px + 5, Math.round(this.cleanNavIndicatorY), sbW - 10, navH, 5, 0x1838BDF8);
 
         int effFixedMouseX = this.activeDropdownId != null ? -1 : mouseX;
         int effFixedMouseY = this.activeDropdownId != null ? -1 : mouseY;
@@ -2936,17 +2937,17 @@ extends class_437 {
             w.method_25394(context, effFixedMouseX, effFixedMouseY, delta);
         }
 
-        if (ph >= 250) {
+        if (ph >= 225) {
             int dotCol = isPlaying ? 0xFF10B981 : 0xFF475569;
-            MusicHudRenderer.renderRoundedRect(context, px + 9, py + ph - 37, 4, 4, 2, dotCol);
+            MusicHudRenderer.renderRoundedRect(context, px + 8, py + ph - 33, 4, 4, 2, dotCol);
             String npTitle = (ts != null && ts.title() != null && !ts.title().isBlank()) ? ts.title() : "Нет трека";
-            String npTrim = this.trimCleanLine(npTitle, Math.max(24, sbW - 24));
-            context.method_51433(this.field_22793, npTrim, px + 17, py + ph - 39, isPlaying ? 0xFF94A3B8 : 0xFF475569, false);
+            String npTrim = this.trimCleanLine(npTitle, Math.max(20, sbW - 20));
+            context.method_51433(this.field_22793, npTrim, px + 15, py + ph - 35, isPlaying ? 0xFF94A3B8 : 0xFF475569, false);
         }
 
         int scrollInt = Math.round(this.cleanScrollY);
-        int cardX = viewX + 10;
-        int cardW = viewW - 20;
+        int cardX = viewX + 7;
+        int cardW = viewW - 14;
         boolean inViewport = this.activeDropdownId == null && this.isInCleanViewport(mouseX, mouseY);
         int effScrollMouseX = inViewport ? mouseX : -1;
         int effScrollMouseY = inViewport ? mouseY : -1;
@@ -2969,16 +2970,16 @@ extends class_437 {
             if (cy + card.height() < viewY - 2 || cy > viewY + viewH + 2) continue;
             MusicHudRenderer.renderRoundedRect(context, cardX, cy, cardW, card.height(), 6, 0xCE121722);
             MusicHudRenderer.renderRoundedBorder(context, cardX, cy, cardW, card.height(), 6, 0x2894A3B8, 0x1E1E293B);
-            context.method_25294(cardX + 8, cy + 17, cardX + cardW - 8, cy + 18, 0x14FFFFFF);
+            context.method_25294(cardX + 6, cy + 14, cardX + cardW - 6, cy + 15, 0x14FFFFFF);
             int titleW = this.field_22793.method_1727(card.title());
-            context.method_51433(this.field_22793, card.title(), cardX + 8, cy + 5, 0xFFE2E8F0, false);
+            context.method_51433(this.field_22793, card.title(), cardX + 6, cy + 4, 0xFFE2E8F0, false);
             if (card.subtitle() != null && !card.subtitle().isEmpty()) {
                 String cleanSub = ModernButtonWidget.stripSectionCodes(card.subtitle());
-                int maxSubW = Math.max(18, cardW - 24 - titleW);
+                int maxSubW = Math.max(18, cardW - 20 - titleW);
                 String trimmedSub = this.trimCleanLine(cleanSub, maxSubW);
                 int subW = this.field_22793.method_1727(trimmedSub);
-                if (!trimmedSub.isEmpty() && titleW + subW + 24 <= cardW) {
-                    context.method_51433(this.field_22793, trimmedSub, cardX + cardW - 8 - subW, cy + 5, 0xFF64748B, false);
+                if (!trimmedSub.isEmpty() && titleW + subW + 20 <= cardW) {
+                    context.method_51433(this.field_22793, trimmedSub, cardX + cardW - 6 - subW, cy + 4, 0xFF64748B, false);
                 }
             }
         }
@@ -2987,17 +2988,17 @@ extends class_437 {
                 this.paletteColorWheel.render(context, effScrollMouseX, effScrollMouseY);
             }
             if (this.cleanColorPreviewRelY >= 0) {
-                this.renderColorPreviewCard(context, this.cleanColorPreviewX, viewY + this.cleanColorPreviewRelY - scrollInt, this.cleanColorPreviewW, 22, this.getCurrentTargetColor());
+                this.renderColorPreviewCard(context, this.cleanColorPreviewX, viewY + this.cleanColorPreviewRelY - scrollInt, this.cleanColorPreviewW, 21, this.getCurrentTargetColor());
             }
         } else if (this.currentTab == 3) {
             if (this.cleanSessionCardRelY >= 0) {
-                this.renderCleanSessionStats(context, cardX + 8, viewY + this.cleanSessionCardRelY - scrollInt, cardW - 88, isPlaying);
+                this.renderCleanSessionStats(context, cardX + 6, viewY + this.cleanSessionCardRelY - scrollInt, cardW - 72, isPlaying);
             }
             if (this.cleanBadgePreviewRelY >= 0) {
                 int badgeBoxY = viewY + this.cleanBadgePreviewRelY - scrollInt;
-                MusicHudRenderer.renderRoundedRect(context, this.cleanBadgePreviewRelX, badgeBoxY, this.cleanBadgePreviewW, 28, 5, 0x880D1118);
-                MusicHudRenderer.renderRoundedBorder(context, this.cleanBadgePreviewRelX, badgeBoxY, this.cleanBadgePreviewW, 28, 5, 0x33334155, 0x221E293B);
-                this.renderNametagBadgePreview(context, this.cleanBadgePreviewRelX + 4, badgeBoxY + 13, this.cleanBadgePreviewW - 8);
+                MusicHudRenderer.renderRoundedRect(context, this.cleanBadgePreviewRelX, badgeBoxY, this.cleanBadgePreviewW, 26, 5, 0x880D1118);
+                MusicHudRenderer.renderRoundedBorder(context, this.cleanBadgePreviewRelX, badgeBoxY, this.cleanBadgePreviewW, 26, 5, 0x33334155, 0x221E293B);
+                this.renderNametagBadgePreview(context, this.cleanBadgePreviewRelX + 4, badgeBoxY + 12, this.cleanBadgePreviewW - 8);
             }
         } else if (this.currentTab == 4 && this.cleanActiveProfileBannerRelY >= 0) {
             SettingsProfileManager.SettingsProfile actProf = SettingsProfileManager.getActiveProfile();
@@ -3005,14 +3006,14 @@ extends class_437 {
             int banW = this.cleanActiveProfileBannerW;
             int banY = viewY + this.cleanActiveProfileBannerRelY - scrollInt;
             int dotRgb = actProf.accentColor & 0xFFFFFF;
-            MusicHudRenderer.renderRoundedRect(context, banX, banY, banW, 28, 5, 0xCC0C111B);
-            MusicHudRenderer.renderRoundedBorder(context, banX, banY, banW, 28, 5, 0x44000000 | dotRgb, 0x22000000 | dotRgb);
-            MusicHudRenderer.renderRoundedRect(context, banX + 8, banY + 10, 8, 8, 4, 0xFF000000 | dotRgb);
-            MusicHudRenderer.renderRoundedBorder(context, banX + 8, banY + 10, 8, 8, 4, 0x66FFFFFF, 0x33FFFFFF);
-            String profName = this.trimCleanLine(actProf.name, Math.max(40, banW - 28));
-            context.method_51433(this.field_22793, profName, banX + 21, banY + 5, 0xFFF8FAFC, false);
-            String profSum = this.trimCleanLine(SettingsProfileManager.buildProfileSummary(actProf), Math.max(40, banW - 28));
-            context.method_51433(this.field_22793, profSum, banX + 21, banY + 16, 0xFF94A3B8, false);
+            MusicHudRenderer.renderRoundedRect(context, banX, banY, banW, 26, 5, 0xCC0C111B);
+            MusicHudRenderer.renderRoundedBorder(context, banX, banY, banW, 26, 5, 0x44000000 | dotRgb, 0x22000000 | dotRgb);
+            MusicHudRenderer.renderRoundedRect(context, banX + 7, banY + 10, 6, 6, 3, 0xFF000000 | dotRgb);
+            MusicHudRenderer.renderRoundedBorder(context, banX + 7, banY + 10, 6, 6, 3, 0x66FFFFFF, 0x33FFFFFF);
+            String profName = this.trimCleanLine(actProf.name, Math.max(40, banW - 24));
+            context.method_51433(this.field_22793, profName, banX + 18, banY + 4, 0xFFF8FAFC, false);
+            String profSum = this.trimCleanLine(SettingsProfileManager.buildProfileSummary(actProf), Math.max(40, banW - 24));
+            context.method_51433(this.field_22793, profSum, banX + 18, banY + 14, 0xFF94A3B8, false);
         }
         for (CleanScrollWidget entry : this.cleanScrollWidgets) {
             class_339 w = entry.widget();
@@ -3024,18 +3025,19 @@ extends class_437 {
         context.method_44380();
 
         if (this.cleanMaxScroll > 0 && this.cleanContentHeight > 0) {
-            int sbX = viewX + viewW - 5;
+            int sbX = viewX + viewW - 4;
             int trackY = viewY + 4;
             int trackH = Math.max(12, viewH - 8);
             this.cleanScrollbarTrackY = trackY;
             this.cleanScrollbarTrackH = trackH;
-            context.method_25294(sbX, trackY, sbX + 3, trackY + trackH, 0x281E293B);
-            int thumbH = Math.max(18, Math.round((float)trackH * ((float)viewH / (float)this.cleanContentHeight)));
+            context.method_25294(sbX, trackY, sbX + 2, trackY + trackH, 0x281E293B);
+            int thumbH = Math.max(16, Math.round((float)trackH * ((float)viewH / (float)this.cleanContentHeight)));
             thumbH = Math.min(trackH, thumbH);
             float frac = class_3532.method_15363(this.cleanScrollY / (float)this.cleanMaxScroll, 0.0f, 1.0f);
             int thumbY = trackY + Math.round((float)(trackH - thumbH) * frac);
             boolean sbHover = this.activeDropdownId == null && mouseX >= sbX - 3 && mouseX <= sbX + 5 && mouseY >= trackY && mouseY <= trackY + trackH;
-            MusicHudRenderer.renderRoundedRect(context, sbX, thumbY, 3, thumbH, 1, (this.draggingCleanScrollbar || sbHover) ? 0xEE38BDF8 : 0x7738BDF8);
+            int thumbW = (this.draggingCleanScrollbar || sbHover) ? 3 : 2;
+            MusicHudRenderer.renderRoundedRect(context, sbX, thumbY, thumbW, thumbH, 1, (this.draggingCleanScrollbar || sbHover) ? 0xEE38BDF8 : 0x7738BDF8);
         } else {
             this.cleanScrollbarTrackH = 0;
         }
@@ -3059,12 +3061,12 @@ extends class_437 {
         String timeStr = SessionStatsManager.INSTANCE.getFormattedListeningTime();
         int tracksCount = SessionStatsManager.INSTANCE.getTotalTracksPlayed();
         int dotCol = isPlaying ? 0xFF10B981 : 0xFF64748B;
-        context.method_51433(this.field_22793, "●", sx, sy + 2, dotCol, false);
-        context.method_51433(this.field_22793, timeStr + "  •  " + tracksCount + " треков", sx + 9, sy + 2, 0xFFE2E8F0, false);
+        context.method_51433(this.field_22793, "●", sx, sy + 1, dotCol, false);
+        context.method_51433(this.field_22793, timeStr + "  •  " + tracksCount + " треков", sx + 9, sy + 1, 0xFFE2E8F0, false);
         String topArtist = this.trimCleanLine(String.valueOf(SessionStatsManager.INSTANCE.getTopArtist()), Math.max(40, sw - 52));
         String topTrack = this.trimCleanLine(String.valueOf(SessionStatsManager.INSTANCE.getTopTrack()), Math.max(40, sw - 46));
-        context.method_51433(this.field_22793, "Артист: " + topArtist, sx, sy + 14, 0xFF94A3B8, false);
-        context.method_51433(this.field_22793, "Трек: " + topTrack, sx, sy + 25, 0xFFCBD5E1, false);
+        context.method_51433(this.field_22793, "Артист: " + topArtist, sx, sy + 12, 0xFF94A3B8, false);
+        context.method_51433(this.field_22793, "Трек: " + topTrack, sx, sy + 23, 0xFFCBD5E1, false);
     }
 
     private void renderCleanFooterHelp(class_332 context, int mouseX, int mouseY, int footerX, int footerY, int footerW, int footerH, int viewY, int viewH, int scrollInt) {
@@ -3670,15 +3672,16 @@ extends class_437 {
         boolean hasBadge = "HUD_STYLE".equals(this.activeDropdownId) || "SUB_MODE".equals(this.activeDropdownId) || "ANIMATION".equals(this.activeDropdownId);
         boolean isProfileDrop = "PROFILE".equals(this.activeDropdownId);
 
+        int rowH = cleanMode ? 16 : 18;
         DropdownItem hoveredItem = null;
         int hoveredItemY = 0;
         for (int i = startIdx; i < endIdx; ++i) {
             DropdownItem item = this.activeDropdownItems.get(i);
             int rowIdx = i - startIdx;
             int itemX = dropX + 3;
-            int itemY = dropY + 3 + rowIdx * 18;
+            int itemY = dropY + 3 + rowIdx * rowH;
             int itemW = dropW - 6;
-            int itemH = 18;
+            int itemH = rowH;
 
             boolean isHovered = mouseX >= itemX && mouseX <= itemX + itemW && mouseY >= itemY && mouseY <= itemY + itemH;
             if (isHovered) {
@@ -3714,7 +3717,7 @@ extends class_437 {
             }
 
             if (hasBadge) {
-                this.renderDropdownPreviewBadge(context, this.activeDropdownId, item.key, itemX + itemW - 24, itemY + 3, 20, 12, isSelected, isHovered, nowMs);
+                this.renderDropdownPreviewBadge(context, this.activeDropdownId, item.key, itemX + itemW - 24, itemY + (cleanMode ? 2 : 3), 20, 12, isSelected, isHovered, nowMs);
             }
 
             int labelX = itemX + 8;
@@ -3723,8 +3726,8 @@ extends class_437 {
                 SettingsProfileManager.SettingsProfile profItem = SettingsProfileManager.findProfile(item.key);
                 if (profItem != null) {
                     int dotRgb = profItem.accentColor & 0xFFFFFF;
-                    MusicHudRenderer.renderRoundedRect(context, itemX + 7, itemY + 6, 6, 6, 3, 0xFF000000 | dotRgb);
-                    MusicHudRenderer.renderRoundedBorder(context, itemX + 7, itemY + 6, 6, 6, 3, 0x55FFFFFF, 0x33FFFFFF);
+                    MusicHudRenderer.renderRoundedRect(context, itemX + 7, itemY + 5, 6, 6, 3, 0xFF000000 | dotRgb);
+                    MusicHudRenderer.renderRoundedBorder(context, itemX + 7, itemY + 5, 6, 6, 3, 0x55FFFFFF, 0x33FFFFFF);
                     labelX = itemX + 17;
                     maxLblW = Math.max(24, maxLblW - 10);
                 }
@@ -3733,7 +3736,7 @@ extends class_437 {
             int textColor = cleanMode
                 ? (isSelected ? 0xFF7DD3FC : (isHovered ? 0xFFF8FAFC : 0xFFCBD5E1))
                 : (isSelected ? 0xFF34D399 : (isHovered ? 0xFFF8FAFC : 0xFFCBD5E1));
-            context.method_51433(this.field_22793, drawLabel, labelX, itemY + 5, textColor, false);
+            context.method_51433(this.field_22793, drawLabel, labelX, itemY + (cleanMode ? 4 : 5), textColor, false);
         }
         if (this.activeDropdownItems.size() > this.activeDropdownMaxVisible) {
             int scrollbarH = Math.max(12, dropH * this.activeDropdownMaxVisible / this.activeDropdownItems.size());
@@ -4331,7 +4334,8 @@ extends class_437 {
             if (mx >= this.activeDropdownX && mx <= this.activeDropdownX + this.activeDropdownW &&
                 my >= this.activeDropdownY && my <= this.activeDropdownY + this.activeDropdownH) {
                 int relY = my - (this.activeDropdownY + 3);
-                int rowIdx = relY / 18;
+                int rowH = this.isCleanUi() ? 16 : 18;
+                int rowIdx = relY / rowH;
                 int actualIdx = this.activeDropdownScroll + rowIdx;
                 if (actualIdx >= 0 && actualIdx < this.activeDropdownItems.size()) {
                     DropdownItem chosen = this.activeDropdownItems.get(actualIdx);
@@ -4344,7 +4348,7 @@ extends class_437 {
                 }
                 return true;
             }
-            int ddBtnH = this.isCleanUi() ? 20 : 19;
+            int ddBtnH = this.isCleanUi() ? 18 : 19;
             if (mx >= this.activeDropdownX && mx <= this.activeDropdownX + this.activeDropdownW &&
                 my >= this.activeDropdownBtnY && my <= this.activeDropdownBtnY + ddBtnH + 1) {
                 this.closeDropdown();
@@ -4371,7 +4375,7 @@ extends class_437 {
             }
             int viewX = px + sbW + 1;
             int viewW = this.panelWidth - sbW - 2;
-            int headerDragRight = px + this.panelWidth - 90;
+            int headerDragRight = px + this.panelWidth - 76;
             if (mx >= viewX && mx < headerDragRight && my >= py && my <= py + hdrH) {
                 this.draggingConfig = true;
                 this.dragConfigOffsetX = mx - px;

@@ -190,12 +190,13 @@ extends class_357 {
         MusicHudRenderer.renderRoundedBorder(context, sx, sy, sw, sh, r, borderCol, borderCol);
 
         String valText = this.getFormattedValText();
-        if (sh >= 22) {
-            int trackPad = 7;
+        if (sh >= 20) {
+            boolean tall = sh >= 22;
+            int trackPad = tall ? 7 : 6;
             int trackW = Math.max(8, sw - trackPad * 2);
-            int trackH = 3;
+            int trackH = tall ? 3 : 2;
             int trackX = sx + trackPad;
-            int trackY = sy + sh - 7;
+            int trackY = sy + sh - (tall ? 7 : 5);
             MusicHudRenderer.renderRoundedRect(context, trackX, trackY, trackW, trackH, 1, 0xFF232D3F);
 
             int filledWidth = (int)Math.round((double)trackW * this.field_22753);
@@ -204,12 +205,14 @@ extends class_357 {
                 MusicHudRenderer.renderRoundedRect(context, trackX, trackY, filledWidth, trackH, 1, fillCol);
             }
             int knobX = trackX + filledWidth;
-            int knobY = trackY + 1;
+            int knobY = trackY + trackH / 2;
+            int knobSize = tall ? 7 : 5;
+            int knobHalf = knobSize / 2;
             int knobCol = ModernSliderWidget.lerpColor(0xFFE2E8F0, 0xFFFFFFFF, this.hoverProgress);
-            MusicHudRenderer.renderRoundedRect(context, knobX - 3, knobY - 3, 7, 7, 3, knobCol);
-            MusicHudRenderer.renderRoundedBorder(context, knobX - 3, knobY - 3, 7, 7, 3, 0xAA38BDF8, 0xAA38BDF8);
+            MusicHudRenderer.renderRoundedRect(context, knobX - knobHalf, knobY - knobHalf, knobSize, knobSize, knobHalf, knobCol);
+            MusicHudRenderer.renderRoundedBorder(context, knobX - knobHalf, knobY - knobHalf, knobSize, knobSize, knobHalf, 0xAA38BDF8, 0xAA38BDF8);
 
-            int textY = sy + 4;
+            int textY = sy + (tall ? 4 : 3);
             this.drawCleanSliderText(context, textRenderer, sx, sw, textY, valText, activeOrHovered);
         } else {
             int trackPad = 6;

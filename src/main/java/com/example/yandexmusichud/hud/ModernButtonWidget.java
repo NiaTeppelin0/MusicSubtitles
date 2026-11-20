@@ -381,29 +381,31 @@ extends class_339 {
             int borderCol = ModernButtonWidget.lerpColor(0x2894A3B8, 0x8838BDF8, this.hoverProgress);
             MusicHudRenderer.renderRoundedBorder(context, bx, by, bw, bh, r, borderCol, borderCol);
 
-            int pillW = 24;
-            int pillH = 12;
-            int pillX = bx + bw - pillW - 6;
+            int pillW = bh <= 18 ? 22 : 24;
+            int pillH = bh <= 18 ? 10 : 12;
+            int pillR = pillH / 2;
+            int pillX = bx + bw - pillW - 5;
             int pillY = by + (bh - pillH) / 2;
             int pillTrackBg = ModernButtonWidget.lerpColor(0xFF263042, 0xFF10B981, this.toggleAnim);
             int pillTrackBorder = ModernButtonWidget.lerpColor(0x44475569, 0x8834D399, this.toggleAnim);
-            MusicHudRenderer.renderRoundedRect(context, pillX, pillY, pillW, pillH, 6, pillTrackBg);
-            MusicHudRenderer.renderRoundedBorder(context, pillX, pillY, pillW, pillH, 6, pillTrackBorder, pillTrackBorder);
+            MusicHudRenderer.renderRoundedRect(context, pillX, pillY, pillW, pillH, pillR, pillTrackBg);
+            MusicHudRenderer.renderRoundedBorder(context, pillX, pillY, pillW, pillH, pillR, pillTrackBorder, pillTrackBorder);
 
-            int knobSize = 8;
+            int knobSize = pillH - 4;
+            int knobR = knobSize / 2;
             int knobX = pillX + 2 + Math.round(this.toggleAnim * (float)(pillW - knobSize - 4));
             int knobY = pillY + 2;
-            MusicHudRenderer.renderRoundedRect(context, knobX, knobY, knobSize, knobSize, 4, 0xFFFFFFFF);
+            MusicHudRenderer.renderRoundedRect(context, knobX, knobY, knobSize, knobSize, knobR, 0xFFFFFFFF);
 
             int colonIdx = rawMsg.lastIndexOf(':');
             String cleanLabel = colonIdx > 0 ? ModernButtonWidget.stripSectionCodes(rawMsg.substring(0, colonIdx)).trim() : ModernButtonWidget.stripSectionCodes(rawMsg);
-            int maxLabelW = Math.max(16, pillX - (bx + 8) - 4);
+            int maxLabelW = Math.max(16, pillX - (bx + 6) - 4);
             if (textRenderer.method_1727(cleanLabel) > maxLabelW) {
                 cleanLabel = textRenderer.method_27523(cleanLabel, Math.max(8, maxLabelW - 6)) + "\u2026";
             }
             int baseTextCol = ModernButtonWidget.lerpColor(0xFFCBD5E1, 0xFFF1F5F9, this.toggleAnim);
             int finalTextCol = ModernButtonWidget.lerpColor(baseTextCol, 0xFFFFFFFF, this.hoverProgress);
-            context.method_51433(textRenderer, cleanLabel, bx + 8, by + (bh - 8) / 2, finalTextCol, false);
+            context.method_51433(textRenderer, cleanLabel, bx + 6, by + (bh - 8) / 2, finalTextCol, false);
             return;
         }
 
@@ -457,24 +459,24 @@ extends class_339 {
     }
 
     private void drawCleanFlatContent(class_332 context, class_327 textRenderer, int bx, int by, int bw, int bh, String rawMsg, int textColor, int iconColor) {
-        int textX = bx + 9;
+        int textX = bx + 7;
         if (this.accentDotColor != 0) {
             int dotY = by + (bh - 6) / 2;
-            MusicHudRenderer.renderRoundedRect(context, bx + 8, dotY, 6, 6, 3, 0xFF000000 | (this.accentDotColor & 0xFFFFFF));
-            MusicHudRenderer.renderRoundedBorder(context, bx + 8, dotY, 6, 6, 3, 0x55FFFFFF, 0x33FFFFFF);
-            textX = bx + 19;
+            MusicHudRenderer.renderRoundedRect(context, bx + 6, dotY, 6, 6, 3, 0xFF000000 | (this.accentDotColor & 0xFFFFFF));
+            MusicHudRenderer.renderRoundedBorder(context, bx + 6, dotY, 6, 6, 3, 0x55FFFFFF, 0x33FFFFFF);
+            textX = bx + 16;
         } else if (this.sidebarIconId >= 0) {
-            this.drawCleanPrimitiveIcon(context, this.sidebarIconId, bx + 8, by + (bh - 8) / 2, iconColor);
-            textX = bx + 20;
+            this.drawCleanPrimitiveIcon(context, this.sidebarIconId, bx + 6, by + (bh - 8) / 2, iconColor);
+            textX = bx + 17;
         }
-        int rightReserve = 6;
+        int rightReserve = 4;
         boolean hasArrow = rawMsg.endsWith("\u25bc") || rawMsg.endsWith("\u25b2");
         String display = rawMsg;
         if (hasArrow) {
             boolean isUp = rawMsg.endsWith("\u25b2");
             display = rawMsg.substring(0, rawMsg.length() - 1).trim();
-            rightReserve = 16;
-            this.drawCleanChevron(context, bx + bw - 12, by + bh / 2 - 1, isUp, isUp ? 0xFF38BDF8 : 0xFF94A3B8);
+            rightReserve = 13;
+            this.drawCleanChevron(context, bx + bw - 10, by + bh / 2 - 1, isUp, isUp ? 0xFF38BDF8 : 0xFF94A3B8);
         }
         int textY = by + (bh - 8) / 2;
         if (this.alignLeft) {
@@ -516,29 +518,29 @@ extends class_339 {
                 valRaw = valRaw.replace("\u25bc", "").replace("\u25b2", "").trim();
             }
             String valClean = ModernButtonWidget.stripSectionCodes(valRaw);
-            int chevronSpace = isDropdown ? 11 : 0;
-            int maxValW = Math.max(24, (bw - 20) / 2);
+            int chevronSpace = isDropdown ? 9 : 0;
+            int maxValW = Math.max(24, (bw - 16) / 2);
             if (textRenderer.method_1727(valClean) > maxValW) {
                 valClean = textRenderer.method_27523(valClean, Math.max(12, maxValW - 6)) + "\u2026";
             }
             int valW = textRenderer.method_1727(valClean);
-            int valTextX = bx + bw - 8 - chevronSpace - valW;
-            int keyX = bx + 8;
+            int valTextX = bx + bw - 6 - chevronSpace - valW;
+            int keyX = bx + 6;
             if (this.sidebarIconId >= 0) {
-                this.drawCleanPrimitiveIcon(context, this.sidebarIconId, bx + 8, by + (bh - 8) / 2, ModernButtonWidget.lerpColor(0xFF94A3B8, 0xFF38BDF8, this.hoverProgress));
-                keyX = bx + 19;
+                this.drawCleanPrimitiveIcon(context, this.sidebarIconId, bx + 6, by + (bh - 8) / 2, ModernButtonWidget.lerpColor(0xFF94A3B8, 0xFF38BDF8, this.hoverProgress));
+                keyX = bx + 17;
             }
-            int maxKeyW = Math.max(18, valTextX - keyX - 8);
+            int maxKeyW = Math.max(18, valTextX - keyX - 6);
             if (textRenderer.method_1727(keyPart) > maxKeyW) {
                 keyPart = textRenderer.method_27523(keyPart, Math.max(8, maxKeyW - 6)) + "\u2026";
             }
             int keyCol = ModernButtonWidget.lerpColor(0xFFCBD5E1, 0xFFF1F5F9, this.hoverProgress);
             context.method_51433(textRenderer, keyPart, keyX, textY, keyCol, false);
 
-            int pillPad = isDropdown ? 0 : 4;
+            int pillPad = isDropdown ? 0 : 3;
             if (!isDropdown && bh >= 18) {
-                MusicHudRenderer.renderRoundedRect(context, valTextX - 4, by + 3, valW + 8, bh - 6, 3, 0x660B0F17);
-                MusicHudRenderer.renderRoundedBorder(context, valTextX - 4, by + 3, valW + 8, bh - 6, 3, 0x2294A3B8, 0x2294A3B8);
+                MusicHudRenderer.renderRoundedRect(context, valTextX - 3, by + 3, valW + 6, bh - 6, 3, 0x660B0F17);
+                MusicHudRenderer.renderRoundedBorder(context, valTextX - 3, by + 3, valW + 6, bh - 6, 3, 0x2294A3B8, 0x2294A3B8);
             }
             int valCol = isDropdown
                 ? ModernButtonWidget.lerpColor(0xFF7DD3FC, 0xFFFFFFFF, this.hoverProgress * 0.5f)
@@ -550,11 +552,11 @@ extends class_339 {
             }
             context.method_51433(textRenderer, valClean, valTextX - (isDropdown ? 0 : pillPad * 0), textY, valCol, false);
             if (isDropdown) {
-                this.drawCleanChevron(context, bx + bw - 12, by + bh / 2 - 1, isUp, isUp ? 0xFF38BDF8 : ModernButtonWidget.lerpColor(0xFF64748B, 0xFFCBD5E1, this.hoverProgress));
+                this.drawCleanChevron(context, bx + bw - 10, by + bh / 2 - 1, isUp, isUp ? 0xFF38BDF8 : ModernButtonWidget.lerpColor(0xFF64748B, 0xFFCBD5E1, this.hoverProgress));
             }
             return;
         }
-        int drawStartX = bx + 8;
+        int drawStartX = bx + 7;
         if (this.sidebarIconId >= 10 && !this.alignLeft) {
             int labelW = textRenderer.method_1727(ModernButtonWidget.stripSectionCodes(rawMsg));
             int totalW = Math.min(bw - 12, 11 + labelW);
@@ -571,14 +573,14 @@ extends class_339 {
         if (this.alignLeft) {
             if (this.accentDotColor != 0) {
                 int dotY = by + (bh - 6) / 2;
-                MusicHudRenderer.renderRoundedRect(context, bx + 8, dotY, 6, 6, 3, 0xFF000000 | (this.accentDotColor & 0xFFFFFF));
-                MusicHudRenderer.renderRoundedBorder(context, bx + 8, dotY, 6, 6, 3, 0x55FFFFFF, 0x33FFFFFF);
-                drawStartX = bx + 19;
+                MusicHudRenderer.renderRoundedRect(context, bx + 6, dotY, 6, 6, 3, 0xFF000000 | (this.accentDotColor & 0xFFFFFF));
+                MusicHudRenderer.renderRoundedBorder(context, bx + 6, dotY, 6, 6, 3, 0x55FFFFFF, 0x33FFFFFF);
+                drawStartX = bx + 16;
             } else if (this.sidebarIconId >= 0) {
-                this.drawCleanPrimitiveIcon(context, this.sidebarIconId, bx + 8, by + (bh - 8) / 2, ModernButtonWidget.lerpColor(0xFF64748B, 0xFFCBD5E1, this.hoverProgress));
-                drawStartX = bx + 19;
+                this.drawCleanPrimitiveIcon(context, this.sidebarIconId, bx + 6, by + (bh - 8) / 2, ModernButtonWidget.lerpColor(0xFF64748B, 0xFFCBD5E1, this.hoverProgress));
+                drawStartX = bx + 17;
             }
-            int maxW = Math.max(12, (bx + bw - 6) - drawStartX);
+            int maxW = Math.max(12, (bx + bw - 5) - drawStartX);
             String drawStr = rawMsg;
             if (textRenderer.method_1727(drawStr) > maxW) {
                 drawStr = textRenderer.method_27523(drawStr, Math.max(8, maxW - 6)) + "\u2026";
