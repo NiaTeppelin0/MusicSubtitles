@@ -172,38 +172,21 @@ public class LyricsConsensusEngine {
                 }
             }
 
-            String sampleText = getSampleText(c);
-            int candCyrillic = countCyrillic(sampleText);
-            int candCjk = countCjk(sampleText);
-            int candLatin = countLatin(sampleText);
-            int titleCyrillic = countCyrillic(safeTitle);
-            int titleLatin = countLatin(safeTitle);
-
-            if ((targetCyrillic >= 3 && targetLatin <= 2 || titleCyrillic >= 3 && titleLatin <= 1) && candCyrillic == 0 && (candLatin >= 25 || candCjk >= 3)) {
-                c.score -= 750.0;
-                c.possibleMismatch = true;
-            }
-            if (targetCjk == 0 && candCjk >= 12 && (targetLatin >= 3 || targetCyrillic >= 2)) {
-                c.score -= 750.0;
-                c.possibleMismatch = true;
-            }
-            if (targetCyrillic == 0 && targetCjk == 0 && targetLatin >= 4 && candCyrillic >= 25 && candLatin < candCyrillic) {
-                c.score -= 750.0;
-                c.possibleMismatch = true;
-            }
-
-            if (!titleKeywords.isEmpty() && !sampleText.isEmpty()) {
-                String normSample = normalize(sampleText);
-                int foundKw = 0;
-                for (String kw : titleKeywords) {
-                    if (normSample.contains(kw)) {
-                        foundKw++;
+            if (!titleKeywords.isEmpty()) {
+                String sampleText = getSampleText(c);
+                if (!sampleText.isEmpty()) {
+                    String normSample = normalize(sampleText);
+                    int foundKw = 0;
+                    for (String kw : titleKeywords) {
+                        if (normSample.contains(kw)) {
+                            foundKw++;
+                        }
                     }
-                }
-                if (foundKw > 0) {
-                    c.score += 180.0 * ((double)foundKw / (double)titleKeywords.size());
-                } else if (titleKeywords.size() >= 2) {
-                    noTitleMatchCandidates.add(c);
+                    if (foundKw > 0) {
+                        c.score += 180.0 * ((double)foundKw / (double)titleKeywords.size());
+                    } else if (titleKeywords.size() >= 2) {
+                        noTitleMatchCandidates.add(c);
+                    }
                 }
             }
         }
@@ -270,6 +253,68 @@ public class LyricsConsensusEngine {
                         candidate3.score -= 500.0;
                         candidate3.possibleMismatch = true;
                     }
+                }
+            }
+        }
+
+        boolean pureLatinTarget = targetCyrillic == 0 && targetCjk == 0 && targetLatin >= 4;
+        boolean hasValidLatinPeer = false;
+        if (pureLatinTarget) {
+            for (Candidate peer : arrayList) {
+                if (peer.versionConflict || peer.possibleMismatch || isAsianFallbackProvider(peer.provider)) {
+                    continue;
+                }
+                if (peer.titleSim >= 0.0 && peer.titleSim < 0.78) {
+                    continue;
+                }
+                if (!safeArtist.isEmpty() && peer.artistSim >= 0.0 && peer.artistSim < 0.60) {
+                    continue;
+                }
+                String peerText = getSampleText(peer);
+                int peerCyr = countCyrillic(peerText);
+                int peerCjk = countCjk(peerText);
+                int peerLat = countLatin(peerText);
+                if (peerLat >= 25 && peerCyr < peerLat && peerCjk < 12) {
+                    hasValidLatinPeer = true;
+                    break;
+                }
+            }
+        }
+
+        int titleCyrillic = countCyrillic(safeTitle);
+        int titleLatin = countLatin(safeTitle);
+        for (Candidate c : arrayList) {
+            String sampleText = getSampleText(c);
+            int candCyrillic = countCyrillic(sampleText);
+            int candCjk = countCjk(sampleText);
+            int candLatin = countLatin(sampleText);
+
+            boolean isAsian = isAsianFallbackProvider(c.provider);
+            boolean isYandex = "YANDEX_SYNCED".equalsIgnoreCase(c.provider);
+            long durDiffSec = (l > 20L && c.sourceDurationMs > 20000L) ? Math.abs(c.sourceDurationMs / 1000L - l) : -1L;
+            boolean durTrustOk = l <= 20L || c.sourceDurationMs <= 20000L || durDiffSec <= 5L || (allowTempoScaling && isTempoCompatibleDuration(c.sourceDurationMs, l * 1000L));
+            boolean strongExactMeta = !c.versionConflict && !safeTitle.isEmpty() && !safeArtist.isEmpty() && c.titleSim >= 0.85 && c.artistSim >= 0.78 && durTrustOk;
+            boolean trustedYandexMeta = isYandex && !c.versionConflict && c.titleSim >= 0.75 && (safeArtist.isEmpty() || c.artistSim >= 0.55) && durTrustOk;
+            boolean verifiedNonAsian = !isAsian && (c.hasCrossConsensus || strongExactMeta || trustedYandexMeta);
+
+            if ((targetCyrillic >= 3 && targetLatin <= 2 || titleCyrillic >= 3 && titleLatin <= 1) && candCyrillic == 0 && (candLatin >= 25 || candCjk >= 3)) {
+                c.score -= 750.0;
+                c.possibleMismatch = true;
+            }
+            if (targetCjk == 0 && candCjk >= 12 && (targetLatin >= 3 || targetCyrillic >= 2)) {
+                if (targetCyrillic >= 2 || isAsian || !verifiedNonAsian) {
+                    c.score -= 750.0;
+                    c.possibleMismatch = true;
+                } else if (hasValidLatinPeer) {
+                    c.score -= 45.0;
+                }
+            }
+            if (pureLatinTarget && candCyrillic >= 25 && candLatin < candCyrillic) {
+                if (!verifiedNonAsian) {
+                    c.score -= 750.0;
+                    c.possibleMismatch = true;
+                } else if (hasValidLatinPeer) {
+                    c.score -= 45.0;
                 }
             }
         }
@@ -349,9 +394,7 @@ public class LyricsConsensusEngine {
         if (fatalMetaMismatch) {
             return null;
         }
-        boolean isAsianFallback = "NETEASE".equalsIgnoreCase(candidate6.provider)
-            || "KUGOU".equalsIgnoreCase(candidate6.provider)
-            || "QQMUSIC".equalsIgnoreCase(candidate6.provider);
+        boolean isAsianFallback = isAsianFallbackProvider(candidate6.provider);
         if (isAsianFallback) {
             if (safeArtist.isEmpty()) {
                 return null;
@@ -519,6 +562,15 @@ public class LyricsConsensusEngine {
         if (upper.startsWith("LRCLIB")) return "LRCLIB";
         if (upper.startsWith("YANDEX")) return "YANDEX";
         return upper;
+    }
+
+    private static boolean isAsianFallbackProvider(String provider) {
+        if (provider == null) {
+            return false;
+        }
+        return "NETEASE".equalsIgnoreCase(provider)
+            || "KUGOU".equalsIgnoreCase(provider)
+            || "QQMUSIC".equalsIgnoreCase(provider);
     }
 
     private static String getSampleText(Candidate c) {

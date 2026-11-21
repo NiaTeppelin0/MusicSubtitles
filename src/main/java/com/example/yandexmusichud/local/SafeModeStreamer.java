@@ -44,6 +44,7 @@ public class SafeModeStreamer {
     private volatile String currentQuery = "";
     private volatile String inFlightQuery = "";
     private final AtomicInteger fetchGeneration = new AtomicInteger(0);
+    private volatile long lastTokenScanFailMs = 0L;
 
     private SafeModeStreamer() {}
 
@@ -296,9 +297,13 @@ public class SafeModeStreamer {
         return this.downloadFromDeezer(artist, title, targetFile, coverFile, expectedQuery);
     }
 
-    private String resolveYandexToken() {
+    public String resolveYandexToken() {
         if (HudConfig.INSTANCE != null && HudConfig.INSTANCE.yandexMusicToken != null && !HudConfig.INSTANCE.yandexMusicToken.isBlank()) {
             return HudConfig.INSTANCE.yandexMusicToken.trim();
+        }
+        long now = System.currentTimeMillis();
+        if (now - this.lastTokenScanFailMs < 60000L) {
+            return null;
         }
         try {
             String appData = System.getenv("APPDATA");
@@ -315,6 +320,7 @@ public class SafeModeStreamer {
                                     Matcher m = YANDEX_TOKEN_PATTERN.matcher(s);
                                     if (m.find()) {
                                         String found = m.group();
+                                        this.lastTokenScanFailMs = 0L;
                                         if (HudConfig.INSTANCE != null) {
                                             HudConfig.INSTANCE.yandexMusicToken = found;
                                             HudConfig.save();
@@ -328,6 +334,7 @@ public class SafeModeStreamer {
                 }
             }
         } catch (Throwable ignored) {}
+        this.lastTokenScanFailMs = now;
         return null;
     }
 

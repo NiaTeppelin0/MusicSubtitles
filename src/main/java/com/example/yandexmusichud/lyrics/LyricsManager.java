@@ -131,6 +131,7 @@ public class LyricsManager {
     private volatile boolean sttVerifyConfirmed = false;
     private final List<Double> reliableLagSamples = new ArrayList<Double>();
     private final Set<String> autoShutoffTracks = Collections.newSetFromMap(new ConcurrentHashMap());
+    private final Set<String> verifiedMetadataTracks = Collections.newSetFromMap(new ConcurrentHashMap());
     private final Map<String, PushedTranscript> pushedTranscripts = new ConcurrentHashMap<String, PushedTranscript>();
 
     private record PushedTranscript(String videoTitle, List<LyricLine> lines, long receivedAtMs) {
@@ -216,7 +217,9 @@ public class LyricsManager {
         this.liveAudioGenerator.resetForTrack("");
         this.promptedMismatchTracks.clear();
         this.checkedMismatchTracks.clear();
+        this.mismatchedTracks.clear();
         this.autoShutoffTracks.clear();
+        this.verifiedMetadataTracks.clear();
         this.acousticMismatchStrikes.set(0);
         this.smoothAcousticOffset = 0.0;
         this.acousticPassesDone = 0;
@@ -551,7 +554,7 @@ public class LyricsManager {
         } else if ((this.lastFetchedDurationMs <= 0L && state.durationMs() > 15000L || this.lastFetchedDurationMs > 15000L && state.durationMs() > 15000L && Math.abs(state.durationMs() - this.lastFetchedDurationMs) > 12000L) && !this.userSavedTracks.contains(trackKey)) {
             this.lastFetchedDurationMs = state.durationMs();
             List<LyricLine> existing = this.lyricsCache.get(trackKey);
-            if (existing != null && !existing.isEmpty() && this.realSyncedTracks.contains(trackKey) && !this.isLyricsMismatched(existing, state)) {
+            if (existing != null && !existing.isEmpty() && this.realSyncedTracks.contains(trackKey) && !this.isLyricsMismatched(existing, state, this.verifiedMetadataTracks.contains(trackKey))) {
                 this.checkedMismatchTracks.add(trackKey);
             } else if (this.activeFetchTrackKey == null || !this.activeFetchTrackKey.equals(trackKey)) {
                 this.lyricsCache.remove(trackKey);
@@ -560,6 +563,7 @@ public class LyricsManager {
                 this.checkedMismatchTracks.remove(trackKey);
                 this.mismatchedTracks.remove(trackKey);
                 this.autoShutoffTracks.remove(trackKey);
+                this.verifiedMetadataTracks.remove(trackKey);
                 this.sttVerifyPassesDone = 0;
                 this.sttVerifyConfirmed = false;
                 this.acousticMismatchStrikes.set(0);
@@ -580,7 +584,7 @@ public class LyricsManager {
         if (lines != null && !lines.isEmpty()) {
             if (!this.checkedMismatchTracks.contains(trackKey)) {
                 this.checkedMismatchTracks.add(trackKey);
-                if (!this.userSavedTracks.contains(trackKey) && this.isLyricsMismatched(lines, state)) {
+                if (!this.userSavedTracks.contains(trackKey) && this.isLyricsMismatched(lines, state, this.verifiedMetadataTracks.contains(trackKey))) {
                     this.autoCancelMismatchedLyrics(trackKey, "\u043d\u0435\u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0438\u0435 \u0434\u043b\u0438\u0442\u0435\u043b\u044c\u043d\u043e\u0441\u0442\u0438 \u0438\u043b\u0438 \u044f\u0437\u044b\u043a\u0430", true);
                     lines = null;
                 }
@@ -1386,6 +1390,23 @@ public class LyricsManager {
         return normA.equals("\u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u044b\u0439 \u0430\u0432\u0442\u043e\u0440") && normT.length() <= 4;
     }
 
+    public static boolean isNumericYandexTrackId(String id) {
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        return id.trim().matches("\\d+(?::\\d+)?");
+    }
+
+    private String resolveYandexOAuthToken() {
+        String cleanToken = com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(HudConfig.INSTANCE.yandexMusicToken);
+        if (!cleanToken.isEmpty()) {
+            return cleanToken;
+        }
+        return com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(
+            com.example.yandexmusichud.local.SafeModeStreamer.INSTANCE.resolveYandexToken()
+        );
+    }
+
     private void fetchLyricsAsync(TrackState state) {
         if (state == null || isPlaceholderTrack(state.artist(), state.title())) {
             return;
@@ -1415,7 +1436,7 @@ public class LyricsManager {
                 FetchResult result = null;
                 FetchResult plainFallback = null;
                 boolean fromExplicitId = false;
-                if (explicitTrackId != null && !explicitTrackId.isEmpty()) {
+                if (explicitTrackId != null && isNumericYandexTrackId(explicitTrackId)) {
                     long effDur = durationSec > 0L ? durationSec : this.lastFetchedDurationMs / 1000L;
                     FetchResult yRes = this.queryYandexMusicById(explicitTrackId, rawTitle, rawArtist, effDur, fetchId);
                     if (yRes != null && yRes.lines() != null && !yRes.lines().isEmpty()) {
@@ -1444,11 +1465,17 @@ public class LyricsManager {
                 if (!lines.isEmpty() && fromExplicitId && (isSpeedUp || isSlowed || explicitAutoTempo)) {
                     lines = this.applySpeedAdjustment(lines, finalDurSec, result.sourceDurationMs(), isSpeedUp, isSlowed);
                 }
-                boolean mismatch = !lines.isEmpty() && ((result != null && result.possibleMismatch()) || this.isLyricsMismatched(lines, state));
+                boolean verifiedMeta = result != null && result.verifiedMetadata();
+                boolean mismatch = !lines.isEmpty() && ((result != null && result.possibleMismatch()) || this.isLyricsMismatched(lines, state, verifiedMeta));
                 if (!lines.isEmpty() && !mismatch) {
                     this.lyricsCache.put(key, lines);
                     if (result != null && result.isRealSync()) {
                         this.realSyncedTracks.add(key);
+                    }
+                    if (verifiedMeta) {
+                        this.verifiedMetadataTracks.add(key);
+                    } else {
+                        this.verifiedMetadataTracks.remove(key);
                     }
                     this.onTheFlyTracks.remove(key);
                     this.failedFetchTimes.remove(key);
@@ -1465,6 +1492,7 @@ public class LyricsManager {
                     }
                     this.lyricsCache.remove(key);
                     this.realSyncedTracks.remove(key);
+                    this.verifiedMetadataTracks.remove(key);
                     if (key.equals(this.currentTrackKey)) {
                         this.activeBubbles.removeIf(b -> !b.isLiveCaption);
                         this.lastSpawnedLine = null;
@@ -1475,6 +1503,7 @@ public class LyricsManager {
                 if (fetchId == this.currentFetchId.get()) {
                     this.failedFetchTimes.put(key, System.currentTimeMillis());
                     this.lyricsCache.remove(key);
+                    this.verifiedMetadataTracks.remove(key);
                 }
             }
             finally {
@@ -1491,6 +1520,7 @@ public class LyricsManager {
         }
         this.lyricsCache.remove(trackKey);
         this.realSyncedTracks.remove(trackKey);
+        this.verifiedMetadataTracks.remove(trackKey);
         this.mismatchedTracks.remove(trackKey);
         this.checkedMismatchTracks.remove(trackKey);
         this.autoShutoffTracks.add(trackKey);
@@ -1915,7 +1945,7 @@ public class LyricsManager {
                             boolean immediateMismatch = assessment.scriptContradiction()
                                 || (assessment.heardWordCount() >= 5 && assessment.matchedWords() == 0 && assessment.bestLineCharOverlap() < 0.18 && verif.confidence() >= 0.72);
                             int strikes = this.acousticMismatchStrikes.incrementAndGet();
-                            if (immediateMismatch || strikes >= 2) {
+                            if ((!this.verifiedMetadataTracks.contains(trackKey) && immediateMismatch) || strikes >= 2) {
                                 this.autoCancelMismatchedLyrics(trackKey, "\u0442\u0435\u043a\u0441\u0442 \u043d\u0435 \u0441\u043e\u0432\u043f\u0430\u0434\u0430\u0435\u0442 \u0441\u043e \u0437\u0432\u0443\u0447\u0430\u0449\u0435\u0439 \u043f\u0435\u0441\u043d\u0435\u0439", true);
                                 return;
                             }
@@ -2257,7 +2287,8 @@ public class LyricsManager {
                             && (!targetArtist.isEmpty() ? cand.artistSim >= 0.60 : LyricsConsensusEngine.isSpecificTitle(targetTitle));
                         if (cand.isSynced && !cand.possibleMismatch && !cand.versionConflict && metaVerified && durVerified && cand.lines != null && !cand.lines.isEmpty() && !isAsianFallback) {
                             if (syncedArrivals.incrementAndGet() == 1) {
-                                CompletableFuture.delayedExecutor(650L, TimeUnit.MILLISECONDS, this.executor).execute(latch::countDown);
+                                long graceMs = "YANDEX_SYNCED".equalsIgnoreCase(cand.provider) ? 450L : 950L;
+                                CompletableFuture.delayedExecutor(graceMs, TimeUnit.MILLISECONDS, this.executor).execute(latch::countDown);
                             }
                         }
                         if (cand.isSynced && !isAsianFallback && !cand.versionConflict && !cand.possibleMismatch) {
@@ -2275,7 +2306,7 @@ public class LyricsManager {
             });
         }
         try {
-            latch.await(4000L, TimeUnit.MILLISECONDS);
+            latch.await(5500L, TimeUnit.MILLISECONDS);
         }
         catch (Exception exception) {
 
@@ -2306,7 +2337,11 @@ public class LyricsManager {
             if (isSpeedUp || isSlowed || autoTempoRatio) {
                 lines = this.applySpeedAdjustment(lines, effectiveDurSec, winner.sourceDurationMs, isSpeedUp, isSlowed);
             }
-            return new FetchResult(lines, result.possibleMismatch(), result.isRealSync(), result.sourceDurationMs(), result.hasEnhancedWords(), winner.matchedTitle, winner.matchedArtist);
+            boolean isAsianWinner = "NETEASE".equalsIgnoreCase(winner.provider) || "KUGOU".equalsIgnoreCase(winner.provider) || "QQMUSIC".equalsIgnoreCase(winner.provider);
+            boolean winnerVerified = !winner.possibleMismatch && !winner.versionConflict
+                && ("YANDEX_SYNCED".equalsIgnoreCase(winner.provider) || winner.hasCrossConsensus
+                || (!isAsianWinner && !targetArtist.isEmpty() && winner.titleSim >= 0.85 && winner.artistSim >= 0.78));
+            return new FetchResult(lines, result.possibleMismatch(), result.isRealSync(), result.sourceDurationMs(), result.hasEnhancedWords(), winner.matchedTitle, winner.matchedArtist, winnerVerified);
         }
         return new FetchResult(Collections.emptyList(), false);
     }
@@ -2483,7 +2518,7 @@ public class LyricsManager {
         if (trackId == null || trackId.isBlank()) {
             return null;
         }
-        String cleanToken = com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(HudConfig.INSTANCE.yandexMusicToken);
+        String cleanToken = this.resolveYandexOAuthToken();
         if (cleanToken.isEmpty()) {
             return null;
         }
@@ -2533,7 +2568,7 @@ public class LyricsManager {
         if (trackId == null || trackId.isBlank()) {
             return null;
         }
-        String cleanToken = com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(HudConfig.INSTANCE.yandexMusicToken);
+        String cleanToken = this.resolveYandexOAuthToken();
         if (cleanToken.isEmpty()) {
             return null;
         }
@@ -2591,11 +2626,11 @@ public class LyricsManager {
             headers.put("User-Agent", "Yandex-Music-API");
             headers.put("X-Yandex-Music-Client", "YandexMusicAndroid/24023621");
             headers.put("Accept", "application/json");
-            String cleanToken = com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(HudConfig.INSTANCE.yandexMusicToken);
+            String cleanToken = this.resolveYandexOAuthToken();
             if (!cleanToken.isEmpty()) {
                 headers.put("Authorization", "OAuth " + cleanToken);
             }
-            if ((searchResp = LyricsManager.httpGet(searchUrl, headers, 2500)) == null) {
+            if ((searchResp = LyricsManager.httpGet(searchUrl, headers, 3500)) == null) {
                 return null;
             }
             if (fetchId != this.currentFetchId.get()) {
@@ -2647,6 +2682,11 @@ public class LyricsManager {
                     continue;
                 }
                 String foundTitle = trackObj.has("title") && trackObj.get("title").isJsonPrimitive() ? trackObj.get("title").getAsString() : "";
+                String foundVersion = trackObj.has("version") && trackObj.get("version").isJsonPrimitive() ? trackObj.get("version").getAsString().trim() : "";
+                String effectiveFoundTitle = foundTitle;
+                if (!foundVersion.isEmpty() && !foundTitle.toLowerCase(Locale.ROOT).contains(foundVersion.toLowerCase(Locale.ROOT))) {
+                    effectiveFoundTitle = foundTitle + " (" + foundVersion + ")";
+                }
                 String foundArtist = "";
                 double bestArtistSim = -1.0;
                 StringBuilder allArtistsSb = new StringBuilder();
@@ -2676,10 +2716,13 @@ public class LyricsManager {
                     double fullSim = LyricsConsensusEngine.computeArtistSimilarity(artistName, combinedArtist);
                     bestArtistSim = bestArtistSim < 0.0 ? fullSim : Math.max(bestArtistSim, fullSim);
                 }
-                if (LyricsConsensusEngine.hasVersionConflict(trackName, foundTitle)) {
+                if (LyricsConsensusEngine.hasVersionConflict(trackName, effectiveFoundTitle)) {
                     continue;
                 }
-                double sim = LyricsManager.computeStringSimilarity(trackName, foundTitle);
+                double sim = Math.max(
+                    LyricsManager.computeStringSimilarity(trackName, effectiveFoundTitle),
+                    LyricsManager.computeStringSimilarity(trackName, foundTitle)
+                );
                 if (sim < 0.70) {
                     continue;
                 }
@@ -2693,7 +2736,7 @@ public class LyricsManager {
                         continue;
                     }
                 } else {
-                    if (sim < 0.88 || !LyricsConsensusEngine.isSpecificTitle(foundTitle) || durationSec <= 20L || trackDurationMs <= 20000L || durDiffSec < 0L || durDiffSec > 3L) {
+                    if (sim < 0.88 || !LyricsConsensusEngine.isSpecificTitle(effectiveFoundTitle) || durationSec <= 20L || trackDurationMs <= 20000L || durDiffSec < 0L || durDiffSec > 3L) {
                         continue;
                     }
                 }
@@ -2711,7 +2754,7 @@ public class LyricsManager {
                 }
                 rankedScores.add(ins, trackRank);
                 rankedObjs.add(ins, trackObj);
-                rankedTitles.add(ins, foundTitle);
+                rankedTitles.add(ins, effectiveFoundTitle);
                 rankedArtists.add(ins, combinedArtist);
                 rankedDurations.add(ins, trackDurationMs);
                 rankedPossible.add(ins, possibleMismatch);
@@ -2792,7 +2835,7 @@ public class LyricsManager {
             headers.put("User-Agent", "Yandex-Music-API");
             headers.put("X-Yandex-Music-Client", "YandexMusicAndroid/24023621");
             headers.put("Accept", "application/json");
-            String cleanToken = com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(HudConfig.INSTANCE.yandexMusicToken);
+            String cleanToken = this.resolveYandexOAuthToken();
             if (!cleanToken.isEmpty()) {
                 headers.put("Authorization", "OAuth " + cleanToken);
             }
@@ -2861,18 +2904,18 @@ public class LyricsManager {
         try {
             FetchResult lrcRes = this.fetchYandexLrcLyrics(trackId, "", "", fetchId, false);
             if (lrcRes != null && lrcRes.lines() != null && !lrcRes.lines().isEmpty()) {
-                return lrcRes;
+                return new FetchResult(lrcRes.lines(), lrcRes.possibleMismatch(), lrcRes.isRealSync(), lrcRes.sourceDurationMs(), lrcRes.hasEnhancedWords(), lrcRes.matchedTitle(), lrcRes.matchedArtist(), true);
             }
             FetchResult textRes = this.fetchYandexTextLyrics(trackId, durationSec > 0L ? durationSec * 1000L : 180000L, fetchId, false);
             if (textRes != null && textRes.lines() != null && !textRes.lines().isEmpty()) {
-                return textRes;
+                return new FetchResult(textRes.lines(), textRes.possibleMismatch(), textRes.isRealSync(), textRes.sourceDurationMs(), textRes.hasEnhancedWords(), textRes.matchedTitle(), textRes.matchedArtist(), true);
             }
             String supplementUrl = "https://api.music.yandex.net/tracks/" + trackId + "/supplement";
             HashMap<String, String> headers = new HashMap<String, String>();
             headers.put("User-Agent", "Yandex-Music-API");
             headers.put("X-Yandex-Music-Client", "YandexMusicAndroid/24023621");
             headers.put("Accept", "application/json");
-            String cleanToken = com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(HudConfig.INSTANCE.yandexMusicToken);
+            String cleanToken = this.resolveYandexOAuthToken();
             if (!cleanToken.isEmpty()) {
                 headers.put("Authorization", "OAuth " + cleanToken);
             }
@@ -2894,14 +2937,14 @@ public class LyricsManager {
                 if (lyrObj.has("syncedLyrics") && lyrObj.get("syncedLyrics").isJsonPrimitive()) {
                     List<LyricLine> lines = this.parseLrc(lyrObj.get("syncedLyrics").getAsString());
                     if (!lines.isEmpty()) {
-                        return new FetchResult(lines, false, true);
+                        return new FetchResult(lines, false, true, 0L, false, "", "", true);
                     }
                 }
                 if (lyrObj.has("fullLyrics") && lyrObj.get("fullLyrics").isJsonPrimitive()) {
                     long targetDur = durationSec > 0L ? durationSec * 1000L : 180000L;
                     FetchResult pr = this.parsePlainLyrics(lyrObj.get("fullLyrics").getAsString(), targetDur, fetchId);
                     if (pr != null && pr.lines() != null && !pr.lines().isEmpty()) {
-                        return pr;
+                        return new FetchResult(pr.lines(), pr.possibleMismatch(), pr.isRealSync(), pr.sourceDurationMs(), pr.hasEnhancedWords(), pr.matchedTitle(), pr.matchedArtist(), true);
                     }
                 }
             }
@@ -3713,13 +3756,13 @@ public class LyricsManager {
                     }
                 }
             }
-            ArrayList<LyricsConsensusEngine.Candidate> out = new ArrayList<LyricsConsensusEngine.Candidate>(2);
+            ArrayList<LyricsConsensusEngine.Candidate> out = new ArrayList<LyricsConsensusEngine.Candidate>(3);
             for (int k = 0; k < syncedObjs.size(); ++k) {
                 JsonObject candObj = syncedObjs.get(k);
                 int metaScore = this.calculateMatchScore(candObj, durationSec, targetTitle, targetArtist);
                 String rawSynced = candObj.get("syncedLyrics").getAsString();
                 List<LyricLine> lines = this.parseLrc(rawSynced);
-                if (lines.isEmpty()) continue;
+                if (lines.isEmpty() || LyricsConsensusEngine.isMeaninglessLyricsContent(lines, "", durationSec)) continue;
                 String candTitle = candObj.has("trackName") && candObj.get("trackName").isJsonPrimitive() ? candObj.get("trackName").getAsString() : targetTitle;
                 String candArtist = candObj.has("artistName") && candObj.get("artistName").isJsonPrimitive() ? candObj.get("artistName").getAsString() : targetArtist;
                 long srcDurMs = candObj.has("duration") && candObj.get("duration").isJsonPrimitive() && candObj.getAsJsonPrimitive("duration").isNumber()
@@ -3729,7 +3772,9 @@ public class LyricsManager {
                 LyricsConsensusEngine.Candidate syncCand = new LyricsConsensusEngine.Candidate("LRCLIB_SYNCED", lines, null, true, srcDurMs, enhanced, candTitle, candArtist);
                 syncCand.possibleMismatch = metaScore < 270;
                 out.add(syncCand);
-                break;
+                if (out.size() >= 2) {
+                    break;
+                }
             }
             if (bestPlainObj != null) {
                 String plain = bestPlainObj.get("plainLyrics").getAsString();
@@ -3911,6 +3956,10 @@ public class LyricsManager {
     }
 
     private boolean isLyricsMismatched(List<LyricLine> lines, TrackState state) {
+        return this.isLyricsMismatched(lines, state, false);
+    }
+
+    private boolean isLyricsMismatched(List<LyricLine> lines, TrackState state, boolean verifiedMetadata) {
         if (lines == null || lines.isEmpty() || state == null) {
             return false;
         }
@@ -3919,22 +3968,27 @@ public class LyricsManager {
             return true;
         }
         if (durationMs > 30000L) {
-            boolean isSpeedUp;
-            long lastLineEnd = lines.get((int)(lines.size() - 1)).endMs;
-            long firstLineStart = lines.get((int)0).startMs;
-            if ((double)firstLineStart > (double)durationMs * 0.55) {
+            long lastLineEnd = lines.get(lines.size() - 1).endMs;
+            long firstLineStart = lines.get(0).startMs;
+            if ((double)firstLineStart > (double)durationMs * (verifiedMetadata ? 0.65 : 0.55)) {
                 return true;
             }
-            if (lastLineEnd > durationMs + 18000L) {
+            if (lastLineEnd > durationMs + (verifiedMetadata ? 22000L : 18000L)) {
                 return true;
             }
             boolean isSlowed = SLOWED_PATTERN.matcher(state.title()).find() || SLOWED_PATTERN.matcher(state.artist()).find();
-            isSpeedUp = SPEED_UP_PATTERN.matcher(state.title()).find() || SPEED_UP_PATTERN.matcher(state.artist()).find();
-            if (!isSpeedUp && !isSlowed && (double)lastLineEnd < (double)durationMs * 0.42 && lines.size() > 2) {
-                return true;
-            }
-            if (!isSpeedUp && !isSlowed && durationMs - lastLineEnd > Math.max(55000L, (long)((double)durationMs * 0.35)) && lines.size() > 3) {
-                return true;
+            boolean isSpeedUp = SPEED_UP_PATTERN.matcher(state.title()).find() || SPEED_UP_PATTERN.matcher(state.artist()).find();
+            if (!isSpeedUp && !isSlowed) {
+                if (!verifiedMetadata) {
+                    if ((double)lastLineEnd < (double)durationMs * 0.42 && lines.size() > 2) {
+                        return true;
+                    }
+                    if (durationMs - lastLineEnd > Math.max(55000L, (long)((double)durationMs * 0.35)) && lines.size() > 3) {
+                        return true;
+                    }
+                } else if ((double)lastLineEnd < (double)durationMs * 0.25 && lines.size() > 2) {
+                    return true;
+                }
             }
         }
         String trackInfo = (state.artist() + " " + state.title()).toLowerCase(Locale.ROOT);
@@ -3956,10 +4010,10 @@ public class LyricsManager {
         int cjkInLyrics = LyricsManager.countCjkChars(lyricsStr);
         int cyrillicInLyrics = LyricsManager.countCyrillicChars(lyricsStr);
         int latinInLyrics = LyricsManager.countLatinChars(lyricsStr);
-        if (cjkInTrack == 0 && cjkInLyrics >= 12 && (cyrillicInTrack >= 2 || latinInTrack >= 3)) {
+        if (cjkInTrack == 0 && cjkInLyrics >= 12 && (cyrillicInTrack >= 2 || (!verifiedMetadata && latinInTrack >= 3))) {
             return true;
         }
-        if (latinInTrack >= 4 && cyrillicInTrack == 0 && cjkInTrack == 0 && cyrillicInLyrics >= 25 && latinInLyrics < cyrillicInLyrics) {
+        if (!verifiedMetadata && latinInTrack >= 4 && cyrillicInTrack == 0 && cjkInTrack == 0 && cyrillicInLyrics >= 25 && latinInLyrics < cyrillicInLyrics) {
             return true;
         }
         if ((cyrillicInTrack >= 4 && latinInTrack <= 2 || cyrillicInTitle >= 3 && latinInTitle <= 1) && cyrillicInLyrics == 0 && (latinInLyrics >= 30 || cjkInLyrics >= 5)) {
@@ -4543,21 +4597,25 @@ public class LyricsManager {
         return s;
     }
 
-    public record FetchResult(List<LyricLine> lines, boolean possibleMismatch, boolean isRealSync, long sourceDurationMs, boolean hasEnhancedWords, String matchedTitle, String matchedArtist) {
+    public record FetchResult(List<LyricLine> lines, boolean possibleMismatch, boolean isRealSync, long sourceDurationMs, boolean hasEnhancedWords, String matchedTitle, String matchedArtist, boolean verifiedMetadata) {
         public FetchResult(List<LyricLine> lines, boolean possibleMismatch) {
-            this(lines, possibleMismatch, false, 0L, false, "", "");
+            this(lines, possibleMismatch, false, 0L, false, "", "", false);
         }
 
         public FetchResult(List<LyricLine> lines, boolean possibleMismatch, boolean isRealSync) {
-            this(lines, possibleMismatch, isRealSync, 0L, false, "", "");
+            this(lines, possibleMismatch, isRealSync, 0L, false, "", "", false);
         }
 
         public FetchResult(List<LyricLine> lines, boolean possibleMismatch, boolean isRealSync, long sourceDurationMs) {
-            this(lines, possibleMismatch, isRealSync, sourceDurationMs, false, "", "");
+            this(lines, possibleMismatch, isRealSync, sourceDurationMs, false, "", "", false);
         }
 
         public FetchResult(List<LyricLine> lines, boolean possibleMismatch, boolean isRealSync, long sourceDurationMs, boolean hasEnhancedWords) {
-            this(lines, possibleMismatch, isRealSync, sourceDurationMs, hasEnhancedWords, "", "");
+            this(lines, possibleMismatch, isRealSync, sourceDurationMs, hasEnhancedWords, "", "", false);
+        }
+
+        public FetchResult(List<LyricLine> lines, boolean possibleMismatch, boolean isRealSync, long sourceDurationMs, boolean hasEnhancedWords, String matchedTitle, String matchedArtist) {
+            this(lines, possibleMismatch, isRealSync, sourceDurationMs, hasEnhancedWords, matchedTitle, matchedArtist, false);
         }
     }
 
