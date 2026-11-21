@@ -320,7 +320,7 @@ public class MusicSyncScreen extends class_437 {
             PlayerBadgeManager.INSTANCE.requestResync();
             TrackState st = PlayerBadgeManager.INSTANCE.getSyncedTrack();
             if (st != null && st.isActive()) {
-                LocalMusicPlayer.getInstance().syncToTrack(st);
+                LocalMusicPlayer.getInstance().syncToTrack(st, true);
                 this.setFeedback("§aЗапрос отправлен", 0xFF00F5D4);
             } else {
                 this.setFeedback("§7Нет активного трека", 0xFFAAAAAA);
@@ -577,7 +577,6 @@ public class MusicSyncScreen extends class_437 {
         long drift = LocalMusicPlayer.getInstance().getLastCalculatedDriftMs();
         int ping = PlayerBadgeManager.INSTANCE.getRelayPingMs();
         SyncClockEstimator clk = PlayerBadgeManager.INSTANCE.getClockEstimator();
-        double rate = LocalMusicPlayer.getInstance().getPlaybackRate();
 
         MusicHudRenderer.renderRoundedRect(context, cardX + 16, cardY + 62, cardW - 32, 22, 5, 0x33000000 | (statusColor & 0x00FFFFFF));
         MusicHudRenderer.renderRoundedBorder(context, cardX + 16, cardY + 62, cardW - 32, 22, 5, statusColor, statusColor);
@@ -597,8 +596,7 @@ public class MusicSyncScreen extends class_437 {
 
         rowY += step;
         String driftSign = drift > 0 ? "+" : "";
-        String rateStr = String.format(Locale.ROOT, "%.4fx", rate);
-        context.method_51433(f, "§7Дрифт / PLL: §e" + driftSign + drift + " мс §8| §b" + rateStr, cardX + 16, rowY, -1, false);
+        context.method_51433(f, "§7Дрифт: §e" + driftSign + drift + " мс §8| §7Скорость: §a1.0x (оригинал)", cardX + 16, rowY, -1, false);
 
         rowY += step;
         String ntpStr = clk.isLocked()
@@ -616,7 +614,7 @@ public class MusicSyncScreen extends class_437 {
         context.method_51433(f, "§73D звук рядом: " + proxStr, cardX + 16, rowY, -1, false);
 
         rowY += step;
-        context.method_51433(f, "§7Движок: §3Linear PCM PLL §8| " + this.getCacheStatsLine(), cardX + 16, rowY, -1, false);
+        context.method_51433(f, "§7Движок: §3PCM 1.0x (без искажений) §8| " + this.getCacheStatsLine(), cardX + 16, rowY, -1, false);
     }
 
     private static class AmbientParticle {

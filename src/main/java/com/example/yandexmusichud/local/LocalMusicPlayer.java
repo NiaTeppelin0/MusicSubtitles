@@ -35,6 +35,13 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 public class LocalMusicPlayer {
+    public static final long SYNC_DEADBAND_MS = 350L;
+    public static final long SYNC_HARD_SEEK_MS = 1000L;
+    public static final long SYNC_SUSTAINED_MS = 450L;
+    public static final long SYNC_SEEK_COOLDOWN_MS = 1500L;
+    public static final long SYNC_HARD_COOLDOWN_MS = 400L;
+    public static final long MANUAL_RESYNC_THRESHOLD_MS = 60L;
+
     private static final LocalMusicPlayer INSTANCE = new LocalMusicPlayer();
 
     private final List<LocalMusicTrack> playlist = new ArrayList<>();
@@ -58,11 +65,10 @@ public class LocalMusicPlayer {
     private long lastMissingScanTime = 0L;
     private int consecutivePlaybackErrors = 0;
     private boolean initialized = false;
-    private final PcmDriftResampler streamResampler = new PcmDriftResampler();
-    private final int[] streamOutLenHolder = new int[1];
     private volatile int activeStreamSampleRate = 44100;
-    private volatile int activeStreamChannels = 2;
-    private long lastPllUpdateMs = 0L;
+    private volatile long lastSeekOrStartWallMs = 0L;
+    private long sustainedDriftStartMs = 0L;
+    private int sustainedDriftSign = 0;
     private volatile long lastCalculatedDriftMs = 0L;
     private volatile long lastSyncTimestamp = 0L;
     private volatile String lastSyncStatusText = "ОЖИДАНИЕ";
@@ -74,18 +80,45 @@ public class LocalMusicPlayer {
         return INSTANCE;
     }
 
+    public static boolean shouldSeekForDrift(long driftMs, boolean forceImmediate, long nowMs, long lastSeekOrStartWallMs, long sustainedDriftStartMs) {
+        long absDrift = Math.abs(driftMs);
+        if (forceImmediate) {
+            return absDrift > MANUAL_RESYNC_THRESHOLD_MS;
+        }
+        if (absDrift > SYNC_HARD_SEEK_MS) {
+            return (nowMs - lastSeekOrStartWallMs) >= SYNC_HARD_COOLDOWN_MS;
+        }
+        if (absDrift > SYNC_DEADBAND_MS) {
+            return (nowMs - lastSeekOrStartWallMs) >= SYNC_SEEK_COOLDOWN_MS
+                    && sustainedDriftStartMs > 0L
+                    && (nowMs - sustainedDriftStartMs) >= SYNC_SUSTAINED_MS;
+        }
+        return false;
+    }
+
+    public static void applySoftwareVolumeLe16(byte[] buf, int len, float vol) {
+        if (buf == null || len < 2 || vol == 1.0f) {
+            return;
+        }
+        int safeLen = Math.min(len, buf.length);
+        for (int i = 0; i + 1 < safeLen; i += 2) {
+            int sample = (short) ((buf[i] & 0xFF) | ((buf[i + 1] & 0xFF) << 8));
+            int adjusted = Math.round((float) sample * vol);
+            if (adjusted > 32767) {
+                adjusted = 32767;
+            } else if (adjusted < -32768) {
+                adjusted = -32768;
+            }
+            buf[i] = (byte) (adjusted & 0xFF);
+            buf[i + 1] = (byte) ((adjusted >> 8) & 0xFF);
+        }
+    }
+
     public long getLastCalculatedDriftMs() {
         return this.lastCalculatedDriftMs;
     }
 
     public double getPlaybackRate() {
-        VolumeAudioDevice dev = this.currentAudioDevice;
-        if (dev != null) {
-            return dev.getPlaybackRate();
-        }
-        if (this.currentLine != null) {
-            return this.streamResampler.getCurrentRate();
-        }
         return 1.0;
     }
 
@@ -216,44 +249,45 @@ public class LocalMusicPlayer {
         HudConfig.save();
     }
 
+    private int ensureTrackIndex(LocalMusicTrack track) {
+        int idx = -1;
+        for (int i = 0; i < this.playlist.size(); i++) {
+            if (this.playlist.get(i).getPath().equals(track.getPath())) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx == -1) {
+            this.playlist.add(track);
+            idx = this.playlist.size() - 1;
+        }
+        return idx;
+    }
+
     public synchronized void playTrack(LocalMusicTrack track) {
         if (track == null) {
             return;
         }
-        int idx = -1;
-        for (int i = 0; i < this.playlist.size(); i++) {
-            if (this.playlist.get(i).getPath().equals(track.getPath())) {
-                idx = i;
-                break;
-            }
-        }
-        if (idx == -1) {
-            this.playlist.add(track);
-            idx = this.playlist.size() - 1;
-        }
-        this.playIndex(idx);
+        this.playIndex(this.ensureTrackIndex(track));
     }
 
     public synchronized void playTrack(LocalMusicTrack track, long startOffsetMs) {
+        this.playTrack(track, startOffsetMs, false);
+    }
+
+    public synchronized void playTrack(LocalMusicTrack track, long startOffsetMs, boolean startPaused) {
         if (track == null) {
             return;
         }
-        int idx = -1;
-        for (int i = 0; i < this.playlist.size(); i++) {
-            if (this.playlist.get(i).getPath().equals(track.getPath())) {
-                idx = i;
-                break;
-            }
-        }
-        if (idx == -1) {
-            this.playlist.add(track);
-            idx = this.playlist.size() - 1;
-        }
-        this.currentIndex = idx;
-        this.startPlayback(track, startOffsetMs);
+        this.currentIndex = this.ensureTrackIndex(track);
+        this.startPlayback(track, startOffsetMs, startPaused, !startPaused);
     }
 
     public synchronized void syncToTrack(TrackState state) {
+        this.syncToTrack(state, false);
+    }
+
+    public synchronized void syncToTrack(TrackState state, boolean forceImmediate) {
         if (state == null || !state.isActive()) {
             if (this.isPlaying) {
                 this.stop();
@@ -283,55 +317,53 @@ public class LocalMusicPlayer {
             long drift = curPos - targetPos;
             this.lastCalculatedDriftMs = drift;
 
-            double dtSec = this.lastPllUpdateMs > 0L ? Math.max(0.05, Math.min(1.0, (double)(now - this.lastPllUpdateMs) / 1000.0)) : 0.25;
-            this.lastPllUpdateMs = now;
-
             long absDrift = Math.abs(drift);
             if (!shouldPlay) {
-                if (this.currentAudioDevice != null) {
-                    this.currentAudioDevice.updatePllRate(0.0, dtSec);
-                } else {
-                    this.streamResampler.resetRate();
+                this.sustainedDriftSign = 0;
+                this.sustainedDriftStartMs = 0L;
+                if (forceImmediate && absDrift > MANUAL_RESYNC_THRESHOLD_MS) {
+                    this.seekTo(targetPos, false);
                 }
                 this.lastSyncStatusText = "ПАУЗА (±" + absDrift + " мс)";
                 this.lastSyncStatusColor = 0xFFAAAAAA;
-            } else if (absDrift > 750L) {
-                this.lastSyncStatusText = "ПЕРЕМОТКА (" + (drift > 0 ? "+" : "") + drift + " мс)";
-                this.lastSyncStatusColor = 0xFFFF5555;
-                this.seekTo(targetPos);
-                if (this.currentAudioDevice != null) {
-                    this.currentAudioDevice.resetResampler();
-                } else {
-                    this.streamResampler.resetRate();
-                }
             } else {
-                if (this.currentAudioDevice != null) {
-                    this.currentAudioDevice.updatePllRate((double)drift, dtSec);
-                } else if (this.currentLine != null) {
-                    this.streamResampler.updateTargetRate((double)drift, dtSec);
+                if (absDrift > SYNC_DEADBAND_MS) {
+                    int sign = drift > 0L ? 1 : -1;
+                    if (this.sustainedDriftSign != sign || this.sustainedDriftStartMs <= 0L) {
+                        this.sustainedDriftSign = sign;
+                        this.sustainedDriftStartMs = now;
+                    }
+                } else {
+                    this.sustainedDriftSign = 0;
+                    this.sustainedDriftStartMs = 0L;
                 }
-                if (absDrift <= 10L) {
+
+                if (shouldSeekForDrift(drift, forceImmediate, now, this.lastSeekOrStartWallMs, this.sustainedDriftStartMs)) {
+                    this.sustainedDriftSign = 0;
+                    this.sustainedDriftStartMs = 0L;
+                    this.lastSyncStatusText = "ПЕРЕМОТКА (" + (drift > 0L ? "+" : "") + drift + " мс)";
+                    this.lastSyncStatusColor = 0xFFFFAA00;
+                    this.seekTo(targetPos, true);
+                } else if (absDrift <= 60L) {
                     this.lastSyncStatusText = "ИДЕАЛЬНО (±" + absDrift + " мс)";
                     this.lastSyncStatusColor = 0xFF00F5D4;
-                } else if (absDrift <= 120L) {
-                    this.lastSyncStatusText = "МИКРО-ПОДСТРОЙКА (" + (drift > 0 ? "+" : "") + drift + " мс)";
+                } else if (absDrift <= SYNC_DEADBAND_MS) {
+                    this.lastSyncStatusText = "СИНХРОНИЗИРОВАНО (" + (drift > 0L ? "+" : "") + drift + " мс)";
                     this.lastSyncStatusColor = 0xFF38BDF8;
                 } else {
-                    this.lastSyncStatusText = "ВЫРАВНИВАНИЕ (" + (drift > 0 ? "+" : "") + drift + " мс)";
+                    this.lastSyncStatusText = "ОЖИДАНИЕ ВЫРАВН. (" + (drift > 0L ? "+" : "") + drift + " мс)";
                     this.lastSyncStatusColor = 0xFFFFAA00;
                 }
             }
             return;
         }
 
+        this.sustainedDriftSign = 0;
+        this.sustainedDriftStartMs = 0L;
         LocalMusicTrack found = this.findMatchingTrack(targetTitle, targetArtist);
         if (found != null) {
             this.lastSyncedMissingKey = "";
-            this.lastPllUpdateMs = now;
-            this.playTrack(found, targetPos);
-            if (!shouldPlay) {
-                this.pause();
-            }
+            this.playTrack(found, targetPos, !shouldPlay);
             this.lastSyncStatusText = "ТРЕК ЗАГРУЖЕН";
             this.lastSyncStatusColor = 0xFF00F5D4;
         } else {
@@ -459,8 +491,9 @@ public class LocalMusicPlayer {
         this.currentPositionOffsetMs = 0L;
         this.pausedPositionMs = 0L;
         this.lastReportedTrack = null;
-        this.streamResampler.resetRate();
-        this.lastPllUpdateMs = 0L;
+        this.lastSeekOrStartWallMs = 0L;
+        this.sustainedDriftStartMs = 0L;
+        this.sustainedDriftSign = 0;
         this.lastCalculatedDriftMs = 0L;
         this.lastSyncTimestamp = 0L;
         this.lastSyncedMissingKey = "";
@@ -496,6 +529,10 @@ public class LocalMusicPlayer {
     }
 
     public synchronized void seekTo(long targetMs) {
+        this.seekTo(targetMs, false);
+    }
+
+    public synchronized void seekTo(long targetMs, boolean compensateLatency) {
         LocalMusicTrack track = this.getCurrentTrack();
         if (track == null) {
             return;
@@ -507,7 +544,7 @@ public class LocalMusicPlayer {
         } else {
             targetMs = Math.max(0L, targetMs);
         }
-        this.startPlayback(track, targetMs, wasPaused);
+        this.startPlayback(track, targetMs, wasPaused, compensateLatency && !wasPaused);
     }
 
     public long getPositionMs() {
@@ -525,7 +562,8 @@ public class LocalMusicPlayer {
                 hwFrames = Math.max(0L, line.getLongFramePosition());
             } catch (Throwable ignored) {
             }
-            return this.streamResampler.computeAcousticPositionMs(this.currentPositionOffsetMs, hwFrames, this.activeStreamSampleRate);
+            int sr = Math.max(1, this.activeStreamSampleRate);
+            return this.currentPositionOffsetMs + Math.round((double) hwFrames * 1000.0 / (double) sr);
         }
         return this.currentPositionOffsetMs;
     }
@@ -574,35 +612,41 @@ public class LocalMusicPlayer {
     }
 
     private synchronized void startPlayback(LocalMusicTrack track, long startOffsetMs) {
-        this.startPlayback(track, startOffsetMs, false);
+        this.startPlayback(track, startOffsetMs, false, false);
     }
 
     private synchronized void startPlayback(LocalMusicTrack track, long startOffsetMs, boolean startPaused) {
+        this.startPlayback(track, startOffsetMs, startPaused, false);
+    }
+
+    private synchronized void startPlayback(LocalMusicTrack track, long startOffsetMs, boolean startPaused, boolean compensateLatency) {
+        long requestWallMs = System.currentTimeMillis();
         long sessionId = ++this.playbackSessionId;
         this.stopCurrentThread();
+        this.lastSeekOrStartWallMs = requestWallMs;
         this.isPlaying = true;
         this.isPaused = startPaused;
         this.shouldStop = false;
         this.currentPositionOffsetMs = startOffsetMs;
         this.pausedPositionMs = startOffsetMs;
 
-        Thread t = new Thread(() -> this.runPlaybackLoop(track, startOffsetMs, sessionId), "MusicSubtitles-LocalPlayer");
+        Thread t = new Thread(() -> this.runPlaybackLoop(track, startOffsetMs, sessionId, requestWallMs, compensateLatency), "MusicSubtitles-LocalPlayer");
         t.setDaemon(true);
         this.playbackThread = t;
         t.start();
     }
 
-    private void runPlaybackLoop(LocalMusicTrack track, long startOffsetMs, long sessionId) {
+    private void runPlaybackLoop(LocalMusicTrack track, long startOffsetMs, long sessionId, long requestWallMs, boolean compensateLatency) {
         String fmt = track.getFormat();
         boolean hadError = false;
         long startNs = System.nanoTime();
         try {
             if ("MP3".equalsIgnoreCase(fmt)) {
-                this.playMp3Stream(track, startOffsetMs, sessionId);
+                this.playMp3Stream(track, startOffsetMs, sessionId, requestWallMs, compensateLatency);
             } else if ("WAV".equalsIgnoreCase(fmt)) {
-                this.playWavStream(track, startOffsetMs, sessionId);
+                this.playWavStream(track, startOffsetMs, sessionId, requestWallMs, compensateLatency);
             } else if ("OGG".equalsIgnoreCase(fmt)) {
-                this.playOggStream(track, startOffsetMs, sessionId);
+                this.playOggStream(track, startOffsetMs, sessionId, requestWallMs, compensateLatency);
             }
         } catch (Exception e) {
             hadError = true;
@@ -632,7 +676,7 @@ public class LocalMusicPlayer {
         }
     }
 
-    private void playMp3Stream(LocalMusicTrack track, long startOffsetMs, long sessionId) throws Exception {
+    private void playMp3Stream(LocalMusicTrack track, long startOffsetMs, long sessionId, long requestWallMs, boolean compensateLatency) throws Exception {
         Bitstream bitstream = null;
         VolumeAudioDevice device = null;
         try (InputStream is = new BufferedInputStream(Files.newInputStream(track.getPath()), 65536)) {
@@ -647,9 +691,16 @@ public class LocalMusicPlayer {
                 device.pauseLine();
             }
 
-            if (startOffsetMs > 0L) {
+            if (startOffsetMs > 0L || (compensateLatency && !this.isPaused)) {
                 double skippedMs = 0.0;
-                while (skippedMs < (double)startOffsetMs && sessionId == this.playbackSessionId && !this.shouldStop) {
+                while (sessionId == this.playbackSessionId && !this.shouldStop) {
+                    long latencyBoost = (compensateLatency && !this.isPaused)
+                            ? Math.min(2000L, Math.max(0L, System.currentTimeMillis() - requestWallMs))
+                            : 0L;
+                    long liveTargetMs = startOffsetMs + latencyBoost;
+                    if (skippedMs >= (double)liveTargetMs) {
+                        break;
+                    }
                     Header h = bitstream.readFrame();
                     if (h == null) {
                         return;
@@ -703,7 +754,7 @@ public class LocalMusicPlayer {
         }
     }
 
-    private void playWavStream(LocalMusicTrack track, long startOffsetMs, long sessionId) throws Exception {
+    private void playWavStream(LocalMusicTrack track, long startOffsetMs, long sessionId, long requestWallMs, boolean compensateLatency) throws Exception {
         SourceDataLine line = null;
         try (InputStream rawIn = new BufferedInputStream(Files.newInputStream(track.getPath()), 65536);
              AudioInputStream rawAis = AudioSystem.getAudioInputStream(rawIn)) {
@@ -719,11 +770,8 @@ public class LocalMusicPlayer {
             );
             try (AudioInputStream pcmAis = AudioSystem.getAudioInputStream(pcmFmt, rawAis)) {
                 int frameSize = Math.max(1, pcmFmt.getFrameSize());
-                int ch = Math.max(1, pcmFmt.getChannels());
                 int sr = Math.max(8000, Math.round(pcmFmt.getSampleRate()));
-                this.activeStreamChannels = ch;
                 this.activeStreamSampleRate = sr;
-                this.streamResampler.reset(ch);
                 DataLine.Info info = new DataLine.Info(SourceDataLine.class, pcmFmt);
                 line = (SourceDataLine)AudioSystem.getLine(info);
                 int targetFrames = Math.max(512, Math.round(pcmFmt.getFrameRate() * 0.09f));
@@ -734,9 +782,12 @@ public class LocalMusicPlayer {
                     line.start();
                 }
 
+                long effectiveStartMs = startOffsetMs + (compensateLatency && !this.isPaused
+                        ? Math.min(2000L, Math.max(0L, System.currentTimeMillis() - requestWallMs))
+                        : 0L);
                 double bytesPerMs = (pcmFmt.getFrameRate() * (double)frameSize) / 1000.0;
-                if (startOffsetMs > 0L) {
-                    long framesToSkip = (long)((startOffsetMs / 1000.0) * pcmFmt.getFrameRate());
+                if (effectiveStartMs > 0L) {
+                    long framesToSkip = (long)((effectiveStartMs / 1000.0) * pcmFmt.getFrameRate());
                     long bytesRemaining = framesToSkip * (long)frameSize;
                     long totalSkipped = 0L;
                     byte[] skipBuf = new byte[frameSize * 2048];
@@ -758,7 +809,8 @@ public class LocalMusicPlayer {
                     }
                 }
 
-                byte[] buffer = new byte[4096];
+                int readBufBytes = Math.max(frameSize * 256, (4096 / frameSize) * frameSize);
+                byte[] buffer = new byte[readBufBytes];
                 int read;
                 while (sessionId == this.playbackSessionId && this.isPlaying && !this.shouldStop && !Thread.currentThread().isInterrupted()) {
                     if (this.isPaused) {
@@ -774,10 +826,10 @@ public class LocalMusicPlayer {
                     if (read == -1) {
                         break;
                     }
-                    byte[] outBytes = this.streamResampler.resamplePcmLe16BytesDynamic(buffer, read, ch, this.getEffectiveVolume(), this.streamOutLenHolder);
-                    int outLen = this.streamOutLenHolder[0];
-                    if (outLen > 0) {
-                        line.write(outBytes, 0, outLen);
+                    int validBytes = (read / frameSize) * frameSize;
+                    if (validBytes > 0) {
+                        applySoftwareVolumeLe16(buffer, validBytes, this.getEffectiveVolume());
+                        line.write(buffer, 0, validBytes);
                     }
                 }
                 if (sessionId == this.playbackSessionId && this.isPlaying && !this.shouldStop) {
@@ -796,7 +848,7 @@ public class LocalMusicPlayer {
         }
     }
 
-    private void playOggStream(LocalMusicTrack track, long startOffsetMs, long sessionId) throws Exception {
+    private void playOggStream(LocalMusicTrack track, long startOffsetMs, long sessionId, long requestWallMs, boolean compensateLatency) throws Exception {
         ByteBuffer nativeOggData = null;
         long dec = 0L;
         SourceDataLine line = null;
@@ -826,9 +878,7 @@ public class LocalMusicPlayer {
             STBVorbis.nstb_vorbis_get_info(dec, info.address());
             int channels = Math.max(1, info.channels());
             int sampleRate = Math.max(8000, info.sample_rate());
-            this.activeStreamChannels = channels;
             this.activeStreamSampleRate = sampleRate;
-            this.streamResampler.reset(channels);
 
             AudioFormat pcmFmt = new AudioFormat((float)sampleRate, 16, channels, true, false);
             DataLine.Info lineInfo = new DataLine.Info(SourceDataLine.class, pcmFmt);
@@ -841,8 +891,11 @@ public class LocalMusicPlayer {
                 line.start();
             }
 
-            if (startOffsetMs > 0L) {
-                int targetSample = (int)((startOffsetMs / 1000.0) * sampleRate);
+            long effectiveStartMs = startOffsetMs + (compensateLatency && !this.isPaused
+                    ? Math.min(2000L, Math.max(0L, System.currentTimeMillis() - requestWallMs))
+                    : 0L);
+            if (effectiveStartMs > 0L) {
+                int targetSample = (int)((effectiveStartMs / 1000.0) * sampleRate);
                 if (STBVorbis.stb_vorbis_seek_frame(dec, targetSample)) {
                     this.currentPositionOffsetMs = Math.round((double)targetSample * 1000.0 / (double)sampleRate);
                 } else {
@@ -860,6 +913,7 @@ public class LocalMusicPlayer {
             }
 
             short[] pcmBuffer = new short[2048 * channels];
+            byte[] byteBuffer = new byte[pcmBuffer.length * 2];
 
             while (sessionId == this.playbackSessionId && this.isPlaying && !this.shouldStop && !Thread.currentThread().isInterrupted()) {
                 if (this.isPaused) {
@@ -876,10 +930,9 @@ public class LocalMusicPlayer {
                     break;
                 }
                 int totalShorts = samples * channels;
-                byte[] outBytes = this.streamResampler.resampleShortsDynamic(pcmBuffer, 0, totalShorts, channels, this.getEffectiveVolume(), this.streamOutLenHolder);
-                int outLen = this.streamOutLenHolder[0];
+                int outLen = VolumeAudioDevice.encodeShortsToLe16Pcm(pcmBuffer, 0, totalShorts, this.getEffectiveVolume(), byteBuffer);
                 if (outLen > 0) {
-                    line.write(outBytes, 0, outLen);
+                    line.write(byteBuffer, 0, outLen);
                 }
             }
             if (sessionId == this.playbackSessionId && this.isPlaying && !this.shouldStop) {

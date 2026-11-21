@@ -12,8 +12,7 @@ import javazoom.jl.player.JavaSoundAudioDevice;
 public class VolumeAudioDevice extends JavaSoundAudioDevice {
     private static final Field SOURCE_FIELD;
     private volatile float volume = 1.0f;
-    private final PcmDriftResampler resampler = new PcmDriftResampler();
-    private final int[] outLenHolder = new int[1];
+    private byte[] pcmOutBuffer = new byte[16384];
     private volatile int sampleRate = 44100;
     private volatile int channels = 2;
 
@@ -35,16 +34,40 @@ public class VolumeAudioDevice extends JavaSoundAudioDevice {
         return this.volume;
     }
 
-    public double updatePllRate(double driftMs, double dtSeconds) {
-        return this.resampler.updateTargetRate(driftMs, dtSeconds);
-    }
-
     public double getPlaybackRate() {
-        return this.resampler.getCurrentRate();
+        return 1.0;
     }
 
-    public void resetResampler() {
-        this.resampler.reset(this.channels);
+    public static int encodeShortsToLe16Pcm(short[] samples, int offs, int len, float volume, byte[] outBytes) {
+        if (samples == null || outBytes == null || len <= 0 || offs < 0 || offs >= samples.length) {
+            return 0;
+        }
+        int available = Math.min(len, samples.length - offs);
+        int count = Math.min(available, outBytes.length / 2);
+        if (count <= 0) {
+            return 0;
+        }
+        if (volume == 1.0f) {
+            for (int i = 0; i < count; i++) {
+                short s = samples[offs + i];
+                int b = i * 2;
+                outBytes[b] = (byte) (s & 0xFF);
+                outBytes[b + 1] = (byte) ((s >> 8) & 0xFF);
+            }
+        } else {
+            for (int i = 0; i < count; i++) {
+                int val = Math.round((float) samples[offs + i] * volume);
+                if (val > 32767) {
+                    val = 32767;
+                } else if (val < -32768) {
+                    val = -32768;
+                }
+                int b = i * 2;
+                outBytes[b] = (byte) (val & 0xFF);
+                outBytes[b + 1] = (byte) ((val >> 8) & 0xFF);
+            }
+        }
+        return count * 2;
     }
 
     public long getAcousticPositionMs(long startOffsetMs) {
@@ -56,7 +79,8 @@ public class VolumeAudioDevice extends JavaSoundAudioDevice {
             } catch (Throwable ignored) {
             }
         }
-        return this.resampler.computeAcousticPositionMs(startOffsetMs, hwFrames, this.sampleRate);
+        int sr = Math.max(1, this.sampleRate);
+        return Math.max(0L, startOffsetMs + Math.round((double) hwFrames * 1000.0 / (double) sr));
     }
 
     private SourceDataLine getSourceLine() {
@@ -86,7 +110,6 @@ public class VolumeAudioDevice extends JavaSoundAudioDevice {
         }
         this.sampleRate = Math.max(8000, Math.round(fmt.getSampleRate()));
         this.channels = Math.max(1, fmt.getChannels());
-        this.resampler.reset(this.channels);
         try {
             DataLine.Info info = this.getSourceLineInfo();
             SourceDataLine line = (SourceDataLine) AudioSystem.getLine(info);
@@ -141,10 +164,16 @@ public class VolumeAudioDevice extends JavaSoundAudioDevice {
                 this.channels = ch;
             }
         }
-        byte[] pcm = this.resampler.resampleShortsDynamic(samples, offs, len, this.channels, this.volume, this.outLenHolder);
-        int outBytes = this.outLenHolder[0];
+        if (samples == null || len <= 0) {
+            return;
+        }
+        int neededBytes = len * 2;
+        if (this.pcmOutBuffer.length < neededBytes) {
+            this.pcmOutBuffer = new byte[neededBytes];
+        }
+        int outBytes = encodeShortsToLe16Pcm(samples, offs, len, this.volume, this.pcmOutBuffer);
         if (outBytes > 0) {
-            line.write(pcm, 0, outBytes);
+            line.write(this.pcmOutBuffer, 0, outBytes);
         }
     }
 }

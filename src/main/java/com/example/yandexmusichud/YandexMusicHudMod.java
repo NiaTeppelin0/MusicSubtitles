@@ -424,7 +424,7 @@ implements ClientModInitializer {
                 com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.requestResync();
                 var st = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getSyncedTrack();
                 if (st != null && st.isActive()) {
-                    com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().syncToTrack(st);
+                    com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().syncToTrack(st, true);
                 }
                 src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §aЗапрошена мгновенная пересинхронизация с сервером."));
                 return 1;
@@ -486,7 +486,7 @@ implements ClientModInitializer {
                 src.sendFeedback((class_2561)class_2561.method_43470("§7Транспорт: §b" + mgr.getTransportDisplayName() + " §8| §7Комната: §e" + r + " §8(" + (host ? "§6Хост" : "§bСлушатель") + "§8)"));
                 src.sendFeedback((class_2561)class_2561.method_43470("§7Статус: " + com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getSyncStatusText()));
                 src.sendFeedback((class_2561)class_2561.method_43470("§7Источник звука: §f" + com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getStreamSourceInfo()));
-                src.sendFeedback((class_2561)class_2561.method_43470(String.format(Locale.ROOT, "§7Дрифт: §e%d мс §8| §7PLL: §b%.4fx", com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getLastCalculatedDriftMs(), com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getPlaybackRate())));
+                src.sendFeedback((class_2561)class_2561.method_43470(String.format(Locale.ROOT, "§7Дрифт: §e%d мс §8| §7Скорость: §a1.0x (оригинал)", com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getLastCalculatedDriftMs())));
                 src.sendFeedback((class_2561)class_2561.method_43470("§7Ping / Джиттер / NTP смещение: §a" + mgr.getRelayPingMs() + " мс §8/ §e" + clk.getJitterMs() + " мс §8/ §f" + clk.getClockOffsetMs() + " мс"));
                 src.sendFeedback((class_2561)class_2561.method_43470("§7Участников в комнате: §f" + mgr.getRoomMembers().size() + (mgr.isServerProximityEnabled() ? (" §8| §73D звук рядом: " + (mgr.isProximityListeningActive() ? "§a" + mgr.getProximityHostName() : "§7Ожидание")) : "")));
                 src.sendFeedback((class_2561)class_2561.method_43470("§b✦ ------------------------------------------"));

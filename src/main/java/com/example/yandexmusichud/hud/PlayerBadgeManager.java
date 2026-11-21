@@ -128,6 +128,7 @@ public class PlayerBadgeManager {
     private float lastSentSpeed = 1.0f;
     private int lastSentLyricsOffsetMs = 0;
     private volatile boolean forceImmediateUrlBroadcast = false;
+    private volatile boolean pendingManualResync = false;
 
     private volatile String lastResolvedTrackKey = "";
     private volatile String resolvingTrackKey = "";
@@ -979,6 +980,7 @@ public class PlayerBadgeManager {
     }
 
     public void requestResync() {
+        this.pendingManualResync = true;
         if (this.pluginAvailable) {
             if (this.isInRoom() || this.isProximityListeningActive()) {
                 this.sendPluginPacket(MusicSyncPacketCodec.encodeRequestResync());
@@ -1450,6 +1452,11 @@ public class PlayerBadgeManager {
         TrackState nextTrack = new TrackState(true, title, artist, album, st, posMs, durMs, null, localAnchorMs, platform, platformName, playUrl, cleanSpeed, cleanDirect, cleanCover);
 
         final long gen = this.roomSessionGen.get();
+        boolean manualSnap = this.pendingManualResync;
+        if (manualSnap) {
+            this.pendingManualResync = false;
+        }
+        final boolean forceImmediateSync = "seek".equals(eventKind) || manualSnap;
         this.syncedTrack = nextTrack;
         if (!this.isHost) {
             CompletableFuture.runAsync(() -> {
@@ -1459,7 +1466,7 @@ public class PlayerBadgeManager {
                 if (!this.isInRoom() && !this.isProximityListeningActive()) {
                     return;
                 }
-                LocalMusicPlayer.getInstance().syncToTrack(nextTrack);
+                LocalMusicPlayer.getInstance().syncToTrack(nextTrack, forceImmediateSync);
             });
         }
     }

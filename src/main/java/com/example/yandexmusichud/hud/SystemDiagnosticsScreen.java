@@ -688,7 +688,7 @@ extends class_437 {
                 cacheLog.append("Cache directory: ").append(cacheDir).append("\n");
                 cacheLog.append("Cached tracks count: ").append(cacheFiles).append("\n");
                 cacheLog.append("Total cache size: ").append(cacheBytes / 1024L).append(" KB (").append(cacheBytes).append(" bytes)\n");
-                cacheLog.append("Tempo Clock: StudioCascadeAligner & Adaptive PLL Sync Ready\n");
+                cacheLog.append("Tempo Clock: StudioCascadeAligner & Bit-Exact 1.0x NTP Sync Ready\n");
                 cacheLog.append("On-The-Fly Live Audio DSP: ").append(liveDspLabel).append("\n");
                 cacheLog.append("Word Timestamps: Syllable Cadence & Elastic Time Warping Active");
                 cacheItem.detailedLog = cacheLog.toString();
