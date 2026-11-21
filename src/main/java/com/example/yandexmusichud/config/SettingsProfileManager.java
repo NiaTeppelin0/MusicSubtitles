@@ -82,6 +82,13 @@ public class SettingsProfileManager {
         public boolean subtitlesChromaEnabled = true;
         public float subtitlesChromaStrength = 2.0f;
         public float subtitlesBlurStrength = 1.0f;
+        public boolean subtitlesEmphasisEnabled = true;
+        public int subtitlesEmphasisColor = 0x38BDF8;
+        public String subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+        public boolean subtitlesDropReactionEnabled = true;
+        public int subtitlesDropColor = 0xFF2E63;
+        public float subtitlesDropSensitivity = 0.55f;
+        public String subtitlesDropStyle = "PULSE_SHAKE";
         public String hudSize = "LARGE";
         public boolean showEqualizer = true;
         public boolean beatBounce = true;
@@ -161,6 +168,13 @@ public class SettingsProfileManager {
             s.subtitlesChromaEnabled = cfg.subtitlesChromaEnabled;
             s.subtitlesChromaStrength = cfg.subtitlesChromaStrength;
             s.subtitlesBlurStrength = cfg.subtitlesBlurStrength;
+            s.subtitlesEmphasisEnabled = cfg.subtitlesEmphasisEnabled;
+            s.subtitlesEmphasisColor = cfg.subtitlesEmphasisColor;
+            s.subtitlesEmphasisStyle = cfg.subtitlesEmphasisStyle;
+            s.subtitlesDropReactionEnabled = cfg.subtitlesDropReactionEnabled;
+            s.subtitlesDropColor = cfg.subtitlesDropColor;
+            s.subtitlesDropSensitivity = cfg.subtitlesDropSensitivity;
+            s.subtitlesDropStyle = cfg.subtitlesDropStyle;
             s.hudSize = cfg.hudSize;
             s.showEqualizer = cfg.showEqualizer;
             s.beatBounce = cfg.beatBounce;
@@ -243,6 +257,13 @@ public class SettingsProfileManager {
             cfg.subtitlesChromaEnabled = this.subtitlesChromaEnabled;
             cfg.subtitlesChromaStrength = this.subtitlesChromaStrength;
             cfg.subtitlesBlurStrength = this.subtitlesBlurStrength;
+            cfg.subtitlesEmphasisEnabled = this.subtitlesEmphasisEnabled;
+            cfg.subtitlesEmphasisColor = this.subtitlesEmphasisColor;
+            cfg.subtitlesEmphasisStyle = this.subtitlesEmphasisStyle;
+            cfg.subtitlesDropReactionEnabled = this.subtitlesDropReactionEnabled;
+            cfg.subtitlesDropColor = this.subtitlesDropColor;
+            cfg.subtitlesDropSensitivity = this.subtitlesDropSensitivity;
+            cfg.subtitlesDropStyle = this.subtitlesDropStyle;
             cfg.hudSize = this.hudSize;
             cfg.showEqualizer = this.showEqualizer;
             cfg.beatBounce = this.beatBounce;
@@ -307,6 +328,10 @@ public class SettingsProfileManager {
             if (Float.isNaN(this.subtitlesGlitchStrength) || this.subtitlesGlitchStrength <= 0.0f) this.subtitlesGlitchStrength = 2.0f;
             if (Float.isNaN(this.subtitlesChromaStrength) || this.subtitlesChromaStrength <= 0.0f) this.subtitlesChromaStrength = 2.0f;
             if (Float.isNaN(this.subtitlesBlurStrength) || this.subtitlesBlurStrength <= 0.0f) this.subtitlesBlurStrength = 1.0f;
+            if (this.subtitlesEmphasisStyle == null || this.subtitlesEmphasisStyle.isBlank()) this.subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+            if (this.subtitlesDropStyle == null || this.subtitlesDropStyle.isBlank()) this.subtitlesDropStyle = "PULSE_SHAKE";
+            if (Float.isNaN(this.subtitlesDropSensitivity) || Float.isInfinite(this.subtitlesDropSensitivity) || this.subtitlesDropSensitivity <= 0.0f) this.subtitlesDropSensitivity = 0.55f;
+            this.subtitlesDropSensitivity = Math.max(0.10f, Math.min(1.0f, this.subtitlesDropSensitivity));
             this.sprintWordsChunkSize = Math.max(1, Math.min(2, this.sprintWordsChunkSize));
             this.sprintWordsTrailLength = Math.max(1, Math.min(8, this.sprintWordsTrailLength));
         }

@@ -1,5 +1,7 @@
 package com.example.yandexmusichud.local;
 
+import com.example.yandexmusichud.audio.AudioDropDetector;
+import com.example.yandexmusichud.config.HudConfig;
 import java.lang.reflect.Field;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
@@ -166,6 +168,9 @@ public class VolumeAudioDevice extends JavaSoundAudioDevice {
         }
         if (samples == null || len <= 0) {
             return;
+        }
+        if (this.volume > 0.01f && HudConfig.INSTANCE != null && HudConfig.INSTANCE.subtitlesEnabled && HudConfig.INSTANCE.subtitlesDropReactionEnabled) {
+            AudioDropDetector.INSTANCE.feedPcm16(samples, offs, len, this.sampleRate, this.channels);
         }
         int neededBytes = len * 2;
         if (this.pcmOutBuffer.length < neededBytes) {

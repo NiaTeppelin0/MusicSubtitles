@@ -147,6 +147,14 @@ implements ClientModInitializer {
                 ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §aТестовые 3D субтитры созданы на 15 секунд прямо перед вами!"));
                 return 1;
             }));
+            root.then(ClientCommandManager.literal("testdrop").executes(ctx -> {
+                com.example.yandexmusichud.audio.AudioDropDetector.INSTANCE.triggerTestDrop(2600L);
+                if (this.lyricsManager != null && this.lyricsManager.getActiveBubbles().isEmpty()) {
+                    this.lyricsManager.spawnTestBubble();
+                }
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§6[Музыка] §dТест реакции субтитров на дроп запущен на 2.6 сек!"));
+                return 1;
+            }));
             root.then(ClientCommandManager.literal("oneword").executes(ctx -> {
                 HudConfig.INSTANCE.subtitlesOneWordMode = !HudConfig.INSTANCE.subtitlesOneWordMode;
                 HudConfig.save();
@@ -574,6 +582,19 @@ implements ClientModInitializer {
                 int screenWidth = client.method_22683().method_4486();
                 int screenHeight = client.method_22683().method_4502();
                 this.lyricsManager.update(this.nowPlayingClient.getState(), screenWidth, screenHeight);
+            }
+            com.example.yandexmusichud.network.TrackState curTrackState = this.nowPlayingClient.getState();
+            boolean needDropMonitor = HudConfig.INSTANCE.subtitlesEnabled
+                && HudConfig.INSTANCE.subtitlesDropReactionEnabled
+                && curTrackState != null
+                && curTrackState.isActive()
+                && curTrackState.isPlaying()
+                && !com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().isPlaying();
+            if (this.helperManager != null) {
+                this.helperManager.updateDropMonitorState(needDropMonitor);
+            }
+            if (!HudConfig.INSTANCE.subtitlesDropReactionEnabled) {
+                com.example.yandexmusichud.audio.AudioDropDetector.INSTANCE.reset();
             }
         });
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {

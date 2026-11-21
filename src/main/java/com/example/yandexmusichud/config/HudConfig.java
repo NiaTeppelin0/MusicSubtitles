@@ -93,6 +93,13 @@ public class HudConfig {
     public boolean subtitlesChromaEnabled = true;
     public float subtitlesChromaStrength = 2.0f;
     public float subtitlesBlurStrength = 1.0f;
+    public boolean subtitlesEmphasisEnabled = true;
+    public int subtitlesEmphasisColor = 0x38BDF8;
+    public String subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+    public boolean subtitlesDropReactionEnabled = true;
+    public int subtitlesDropColor = 0xFF2E63;
+    public float subtitlesDropSensitivity = 0.55f;
+    public String subtitlesDropStyle = "PULSE_SHAKE";
     public boolean showIntroSplash = true;
     public String hudSize = "LARGE";
     public boolean showEqualizer = true;
@@ -256,6 +263,16 @@ public class HudConfig {
                 if (Float.isNaN(HudConfig.INSTANCE.subtitlesBlurStrength) || HudConfig.INSTANCE.subtitlesBlurStrength <= 0.0f) {
                     HudConfig.INSTANCE.subtitlesBlurStrength = 1.0f;
                 }
+                if (HudConfig.INSTANCE.subtitlesEmphasisStyle == null || HudConfig.INSTANCE.subtitlesEmphasisStyle.isBlank()) {
+                    HudConfig.INSTANCE.subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+                }
+                if (HudConfig.INSTANCE.subtitlesDropStyle == null || HudConfig.INSTANCE.subtitlesDropStyle.isBlank()) {
+                    HudConfig.INSTANCE.subtitlesDropStyle = "PULSE_SHAKE";
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.subtitlesDropSensitivity) || Float.isInfinite(HudConfig.INSTANCE.subtitlesDropSensitivity) || HudConfig.INSTANCE.subtitlesDropSensitivity <= 0.0f) {
+                    HudConfig.INSTANCE.subtitlesDropSensitivity = 0.55f;
+                }
+                HudConfig.INSTANCE.subtitlesDropSensitivity = Math.max(0.10f, Math.min(1.0f, HudConfig.INSTANCE.subtitlesDropSensitivity));
             }
             catch (Exception e) {
                 try {
@@ -504,6 +521,13 @@ public class HudConfig {
         this.subtitlesTextShadow = true;
         this.subtitlesOffsetMs = 0;
         this.subtitlesFont = "minecraft:default";
+        this.subtitlesEmphasisEnabled = true;
+        this.subtitlesEmphasisColor = 0x38BDF8;
+        this.subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+        this.subtitlesDropReactionEnabled = true;
+        this.subtitlesDropColor = 0xFF2E63;
+        this.subtitlesDropSensitivity = 0.55f;
+        this.subtitlesDropStyle = "PULSE_SHAKE";
         this.hudSize = "LARGE";
         this.showEqualizer = true;
         this.beatBounce = true;

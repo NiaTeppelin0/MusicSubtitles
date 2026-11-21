@@ -35,6 +35,8 @@ public class LyricLine {
     private final int[] charColors;
     private final String[] charAnims;
     private final String[] charFonts;
+    private volatile byte[] charEmphasis;
+    private volatile boolean hasEmphasisFlag;
     private final boolean hasMisideAnim;
     private final boolean hasExplosionAnim;
     private volatile CachedWrap cachedWrap = null;
@@ -330,6 +332,55 @@ public class LyricLine {
         return -1;
     }
 
+    public void setCharEmphasis(byte[] emphasis) {
+        if (emphasis == null || this.text == null || emphasis.length != this.text.length()) {
+            this.charEmphasis = null;
+            this.hasEmphasisFlag = false;
+            return;
+        }
+        byte[] copy = new byte[emphasis.length];
+        boolean any = false;
+        for (int i = 0; i < emphasis.length; i++) {
+            copy[i] = emphasis[i];
+            if (emphasis[i] > 0) {
+                any = true;
+            }
+        }
+        this.charEmphasis = any ? copy : null;
+        this.hasEmphasisFlag = any;
+    }
+
+    public byte getCharEmphasis(int charIndex) {
+        byte[] emp = this.charEmphasis;
+        if (emp != null && charIndex >= 0 && charIndex < emp.length) {
+            return emp[charIndex];
+        }
+        return 0;
+    }
+
+    public boolean hasAnyEmphasis() {
+        return this.hasEmphasisFlag && this.charEmphasis != null;
+    }
+
+    public byte getMaxEmphasisInRange(int charStart, int charEnd) {
+        byte[] emp = this.charEmphasis;
+        if (emp == null || !this.hasEmphasisFlag) {
+            return 0;
+        }
+        int s = Math.max(0, charStart);
+        int e = Math.min(emp.length, charEnd);
+        byte best = 0;
+        for (int i = s; i < e; i++) {
+            if (emp[i] > best) {
+                best = emp[i];
+                if (best >= 2) {
+                    return best;
+                }
+            }
+        }
+        return best;
+    }
+
     public String getLineFont() {
         if (this.charFonts != null) {
             for (String f : this.charFonts) {
@@ -395,7 +446,11 @@ public class LyricLine {
                 newWords.add(new Word(ws, we, w.text(), w.charStart(), w.charEnd()));
             }
         }
-        return new LyricLine(newStart, newEnd, newVocalEnd, this.rawText != null ? this.rawText : this.text, newWords);
+        LyricLine scaledLine = new LyricLine(newStart, newEnd, newVocalEnd, this.rawText != null ? this.rawText : this.text, newWords);
+        if (this.hasEmphasisFlag && this.charEmphasis != null) {
+            scaledLine.setCharEmphasis(this.charEmphasis);
+        }
+        return scaledLine;
     }
 
     public float getCharAlpha(int charIndex, long trackPosMs) {

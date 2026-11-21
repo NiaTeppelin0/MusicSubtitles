@@ -1,5 +1,6 @@
 package com.example.yandexmusichud.lyrics;
 
+import com.example.yandexmusichud.audio.AudioDropDetector;
 import com.example.yandexmusichud.config.HudConfig;
 import com.example.yandexmusichud.lyrics.GeniusLyricsProvider;
 import com.example.yandexmusichud.lyrics.LyricLine;
@@ -523,6 +524,7 @@ public class LyricsManager {
             this.liveWordQueue.clear();
             this.nextLiveWordReleaseAtMs = 0L;
             this.liveAudioGenerator.resetForTrack(trackKey);
+            AudioDropDetector.INSTANCE.onTrackChanged(trackKey);
             this.currentTrackKey = trackKey;
             this.lastFetchedDurationMs = state.durationMs();
             this.lastSpawnedLine = null;
@@ -808,21 +810,33 @@ public class LyricsManager {
         int safeChunkSize = Math.max(1, chunkSize);
         if (line.words != null && !line.words.isEmpty()) {
             List<LyricLine.Word> words = line.words;
+            boolean hasEmp = line.hasAnyEmphasis();
             for (int i = 0; i < words.size(); i += safeChunkSize) {
                 int endIdx = Math.min(i + safeChunkSize, words.size());
                 List<LyricLine.Word> subWords = words.subList(i, endIdx);
                 StringBuilder taggedSb = new StringBuilder();
                 StringBuilder plainSb = new StringBuilder();
+                ByteArrayOutputStream empOut = hasEmp ? new ByteArrayOutputStream() : null;
                 ArrayList<LyricLine.Word> newWordList = new ArrayList<LyricLine.Word>();
                 for (int wIdx = 0; wIdx < subWords.size(); ++wIdx) {
                     LyricLine.Word w = subWords.get(wIdx);
                     if (wIdx > 0) {
                         taggedSb.append(" ");
                         plainSb.append(" ");
+                        if (empOut != null) {
+                            empOut.write(0);
+                        }
                     }
                     int charStart = plainSb.length();
                     plainSb.append(w.text());
                     int charEnd = plainSb.length();
+                    if (empOut != null) {
+                        int srcLen = Math.max(0, w.charEnd() - w.charStart());
+                        for (int k = 0; k < w.text().length(); k++) {
+                            byte empVal = k < srcLen ? line.getCharEmphasis(w.charStart() + k) : 0;
+                            empOut.write(empVal);
+                        }
+                    }
                     String taggedWord = (w.charEnd() > w.charStart() && w.charEnd() <= line.text.length())
                         ? this.reconstructTaggedSubstring(line, w.charStart(), w.charEnd())
                         : w.text();
@@ -840,7 +854,11 @@ public class LyricsManager {
                         endMs = nextStartMs + 80L;
                     }
                 }
-                chunks.add(new LyricLine(startMs, endMs, vocalEnd, taggedSb.toString(), newWordList));
+                LyricLine chunkLine = new LyricLine(startMs, endMs, vocalEnd, taggedSb.toString(), newWordList);
+                if (empOut != null) {
+                    chunkLine.setCharEmphasis(empOut.toByteArray());
+                }
+                chunks.add(chunkLine);
             }
         } else {
             String[] tokens = MULTI_SPACE_PATTERN.split(line.text);
@@ -860,21 +878,33 @@ public class LyricsManager {
             }
             long rawDur = line.vocalEndMs - line.startMs;
             long lineDur = Math.max(rawDur, 200L);
+            boolean hasEmp = line.hasAnyEmphasis();
             for (int i = 0; i < validTokens.size(); i += safeChunkSize) {
                 int endIdx = Math.min(i + safeChunkSize, validTokens.size());
                 StringBuilder taggedChunk = new StringBuilder();
                 StringBuilder plainChunk = new StringBuilder();
+                ByteArrayOutputStream empOut = hasEmp ? new ByteArrayOutputStream() : null;
                 ArrayList<LyricLine.Word> newWordList = new ArrayList<LyricLine.Word>();
                 for (int tIdx = i; tIdx < endIdx; ++tIdx) {
                     if (tIdx > i) {
                         taggedChunk.append(" ");
                         plainChunk.append(" ");
+                        if (empOut != null) {
+                            empOut.write(0);
+                        }
                     }
                     int[] b = tokenBounds.get(tIdx);
                     String plainTok = validTokens.get(tIdx);
                     int charStart = plainChunk.length();
                     plainChunk.append(plainTok);
                     int charEnd = plainChunk.length();
+                    if (empOut != null) {
+                        int srcLen = Math.max(0, b[1] - b[0]);
+                        for (int k = 0; k < plainTok.length(); k++) {
+                            byte empVal = k < srcLen ? line.getCharEmphasis(b[0] + k) : 0;
+                            empOut.write(empVal);
+                        }
+                    }
                     taggedChunk.append(this.reconstructTaggedSubstring(line, b[0], b[1]));
                     long wStart = line.startMs + (long)((double)tIdx / (double)validTokens.size() * (double)lineDur);
                     long wEnd = line.startMs + (long)((double)(tIdx + 1) / (double)validTokens.size() * (double)lineDur);
@@ -889,7 +919,11 @@ public class LyricsManager {
                     long nextStartMs = line.startMs + (long)((double)endIdx / (double)validTokens.size() * (double)lineDur);
                     endMs = Math.max(endMs, nextStartMs + 80L);
                 }
-                chunks.add(new LyricLine(startMs, endMs, vocalEnd, taggedChunk.toString(), newWordList));
+                LyricLine chunkLine = new LyricLine(startMs, endMs, vocalEnd, taggedChunk.toString(), newWordList);
+                if (empOut != null) {
+                    chunkLine.setCharEmphasis(empOut.toByteArray());
+                }
+                chunks.add(chunkLine);
             }
         }
         return chunks;
@@ -1061,6 +1095,7 @@ public class LyricsManager {
         words.add(new LyricLine.Word(11000L, 14000L, "\u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044b", 14, 22));
         words.add(new LyricLine.Word(14000L, 15000L, "\u266b", 23, 24));
         LyricLine testLine = new LyricLine(0L, 15000L, "\u266b \u0422\u0435\u0441\u0442\u043e\u0432\u044b\u0435 3D \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044b \u266b", words);
+        LyricsEmphasisAnalyzer.analyzeSingleLine(testLine, "3D \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044b", "");
         class_310 mc = class_310.method_1551();
         int sw = mc != null && mc.method_22683() != null ? mc.method_22683().method_4486() : 854;
         int sh = mc != null && mc.method_22683() != null ? mc.method_22683().method_4502() : 480;
@@ -1468,6 +1503,7 @@ public class LyricsManager {
                 boolean verifiedMeta = result != null && result.verifiedMetadata();
                 boolean mismatch = !lines.isEmpty() && ((result != null && result.possibleMismatch()) || this.isLyricsMismatched(lines, state, verifiedMeta));
                 if (!lines.isEmpty() && !mismatch) {
+                    LyricsEmphasisAnalyzer.annotateTrack(lines, rawTitle, rawArtist);
                     this.lyricsCache.put(key, lines);
                     if (result != null && result.isRealSync()) {
                         this.realSyncedTracks.add(key);
@@ -1599,6 +1635,7 @@ public class LyricsManager {
         }
         this.acousticMismatchStrikes.set(0);
         if (lines != null && !lines.isEmpty()) {
+            LyricsEmphasisAnalyzer.annotateTrack(lines, title, artist);
             if (this.currentTrackKey != null) {
                 this.lyricsCache.put(this.currentTrackKey, lines);
             }
@@ -1623,6 +1660,8 @@ public class LyricsManager {
         }
         long dur = durationMs > 0L ? durationMs : 3500L;
         LyricLine line = new LyricLine(0L, dur, text.trim(), words);
+        TrackState st = this.lastKnownState;
+        LyricsEmphasisAnalyzer.analyzeSingleLine(line, st != null ? st.title() : "", st != null ? st.artist() : "");
         class_310 mc = class_310.method_1551();
         if (mc != null && mc.method_22683() != null) {
             int sw = mc.method_22683().method_4486();
@@ -1649,6 +1688,7 @@ public class LyricsManager {
         if (activeState != null && activeState.isActive() && this.currentTrackKey != null && !this.currentTrackKey.isEmpty()) {
             boolean matchesActive = this.isPushedTitleMatching(activeState.title(), activeState.artist(), videoTitle);
             if (matchesActive && !this.isLyricsMismatched(lines, activeState)) {
+                LyricsEmphasisAnalyzer.annotateTrack(lines, activeState.title(), activeState.artist());
                 this.lyricsCache.put(this.currentTrackKey, lines);
                 this.realSyncedTracks.add(this.currentTrackKey);
                 this.onTheFlyTracks.remove(this.currentTrackKey);

@@ -1,5 +1,6 @@
 package com.example.yandexmusichud.lyrics;
 
+import com.example.yandexmusichud.audio.AudioDropDetector;
 import com.example.yandexmusichud.config.HudConfig;
 import com.example.yandexmusichud.hud.MusicHudRenderer;
 import com.example.yandexmusichud.lyrics.LyricLine;
@@ -49,6 +50,56 @@ public class LyricsRenderer {
         for (int i = 0; i < 128; ++i) {
             ASCII_CHAR_STRINGS[i] = String.valueOf((char)i);
         }
+    }
+
+    private static boolean isEmphasisUnderline(String style) {
+        return style == null || style.isEmpty()
+            || "UNDERLINE_BOLD".equalsIgnoreCase(style)
+            || "UNDERLINE".equalsIgnoreCase(style)
+            || "SCALE_POP".equalsIgnoreCase(style);
+    }
+
+    private static boolean isEmphasisBold(String style) {
+        return "UNDERLINE_BOLD".equalsIgnoreCase(style) || "BOLD_GLOW".equalsIgnoreCase(style);
+    }
+
+    private static boolean isEmphasisGlow(String style) {
+        return "BOLD_GLOW".equalsIgnoreCase(style);
+    }
+
+    private static boolean isEmphasisScalePop(String style) {
+        return "SCALE_POP".equalsIgnoreCase(style);
+    }
+
+    private static float computeDropBubbleScale(float dropEnv, float dropFlash, float beatPulse, String dropStyle) {
+        if (dropEnv <= 0.01f) {
+            return 1.0f;
+        }
+        if ("COLOR_GLOW".equalsIgnoreCase(dropStyle)) {
+            return 1.0f + dropEnv * 0.04f + dropFlash * 0.06f + beatPulse * dropEnv * 0.02f;
+        }
+        return 1.0f + dropEnv * 0.07f + dropFlash * 0.12f + beatPulse * dropEnv * 0.04f;
+    }
+
+    private static int applyEmphasisColor(int baseArgb, int empRgb, byte empLevel, boolean isActive, boolean isPronounced) {
+        float mix = empLevel >= 2 ? 0.92f : 0.78f;
+        if (!isPronounced && !isActive) {
+            mix *= 0.85f;
+        }
+        int colored = LyricLine.blendTo(baseArgb, empRgb, mix);
+        if (isActive) {
+            colored = LyricLine.blendTo(colored, 0xFFFFFF, 0.24f);
+        }
+        return colored;
+    }
+
+    private static int applyDropColor(int argb, int dropRgb, float dropWeight, float dropFlash) {
+        float blend = Math.max(0.0f, Math.min(0.92f, dropWeight * 0.88f));
+        int res = LyricLine.blendTo(argb, dropRgb, blend);
+        if (dropFlash > 0.02f) {
+            res = LyricLine.blendTo(res, 0xFFF5F8, Math.max(0.0f, Math.min(0.45f, dropFlash * 0.42f)));
+        }
+        return res;
     }
 
     public static String singleCharString(char c) {
@@ -563,12 +614,28 @@ public class LyricsRenderer {
         boolean hasShadow = HudConfig.INSTANCE.subtitlesTextShadow;
         int activeColor = state.isActive() ? HudConfig.INSTANCE.getTrackActiveColor(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesActiveColor) : HudConfig.INSTANCE.subtitlesActiveColor;
 
+        boolean dropEnabled = HudConfig.INSTANCE.subtitlesDropReactionEnabled;
+        float dropEnv = dropEnabled ? AudioDropDetector.INSTANCE.getDropIntensity() : 0.0f;
+        float dropFlash = dropEnabled ? AudioDropDetector.INSTANCE.getImpactFlash() : 0.0f;
+        float beatPulse = dropEnabled ? AudioDropDetector.INSTANCE.getBeatPulse() : 0.0f;
+        String dropStyle = HudConfig.INSTANCE.subtitlesDropStyle != null ? HudConfig.INSTANCE.subtitlesDropStyle : "PULSE_SHAKE";
+        int dropRgb = HudConfig.INSTANCE.subtitlesDropColor & 0xFFFFFF;
+        boolean dropActiveVisual = dropEnv > 0.02f;
+        boolean empEnabled = HudConfig.INSTANCE.subtitlesEmphasisEnabled && line.hasAnyEmphasis();
+        int empRgb = HudConfig.INSTANCE.subtitlesEmphasisColor & 0xFFFFFF;
+        String empStyle = HudConfig.INSTANCE.subtitlesEmphasisStyle != null ? HudConfig.INSTANCE.subtitlesEmphasisStyle : "UNDERLINE_BOLD";
+        float dropBubbleScale = computeDropBubbleScale(dropEnv, dropFlash, beatPulse, dropStyle);
+
         matrices.method_22903();
+        if (dropActiveVisual && dropBubbleScale > 1.001f) {
+            matrices.method_22905(dropBubbleScale, dropBubbleScale, 1.0f);
+        }
         matrices.method_46416(0.0f, 0.0f, 0.06f);
         Matrix4f textMatrix = new Matrix4f(matrices.method_23760().method_23761());
         boolean shakeMode = "KARAOKE_SHAKE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:shake>") || line.rawText.contains("<anim:karaoke_shake>")));
         boolean lineSweepMode = "KARAOKE_LINE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:line>") || line.rawText.contains("<anim:karaoke_line>")));
         boolean blurMode = "BLUR_FOCUS".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:blur>") || line.rawText.contains("<anim:blur_focus>")));
+        boolean needWordSegs = shakeMode || empEnabled || dropActiveVisual;
         boolean drewQuad3D = false;
         if (HudConfig.INSTANCE.subtitlesBgEnabled && bgAlpha > 4 && maxWidth > 0) {
             float bgFade = 1.0f;
@@ -592,6 +659,13 @@ public class LyricsRenderer {
         }
         float glitchEnv = shakeMode ? LyricLine.getGlitchEnvelope(now) : 0.0f;
         int glitchColor = HudConfig.INSTANCE.subtitlesGlitchColor & 0xFFFFFF;
+        if (dropActiveVisual && "GLITCH_IMPACT".equalsIgnoreCase(dropStyle)) {
+            float dropGlitch = Math.min(1.0f, dropFlash * 0.95f + beatPulse * dropEnv * 0.50f);
+            if (dropGlitch > glitchEnv) {
+                glitchEnv = dropGlitch;
+                glitchColor = dropRgb;
+            }
+        }
         for (int lineIdx = 0; lineIdx < subLines.size(); ++lineIdx) {
             LyricLine.SubLine sl = subLines.get(lineIdx);
             float y = startY + (float)lineIdx * (float)lineHeight;
@@ -604,7 +678,7 @@ public class LyricsRenderer {
                     drewQuad3D = true;
                 }
             }
-            List<LyricLine.WordSeg> segs = shakeMode ? line.getWordSegments(sl, textRenderer, trackFont) : List.of();
+            List<LyricLine.WordSeg> segs = needWordSegs ? line.getWordSegments(sl, textRenderer, trackFont) : List.of();
             if (segs.isEmpty()) {
                 segs = List.of(new LyricLine.WordSeg(-1, sl.charStart(), sl.charEnd(), 0, sl.width()));
             }
@@ -612,29 +686,62 @@ public class LyricsRenderer {
                 int charX = slStartX + seg.xStart();
                 int start = Math.max(0, seg.charStart());
                 int end = Math.min(text.length(), seg.charEnd());
-                boolean activeSeg = shakeMode && line.isSegmentActive(start, end, effectivePosMs);
+                boolean segWordActive = needWordSegs && line.isSegmentActive(start, end, effectivePosMs);
+                boolean activeSeg = shakeMode && segWordActive;
+                byte segEmp = empEnabled ? line.getMaxEmphasisInRange(start, end) : 0;
+                boolean segDropHit = dropActiveVisual && (segWordActive || segs.size() == 1);
                 float speedMul = activeSeg ? Math.max(1.0f, HudConfig.INSTANCE.subtitlesActiveShakeMultiplier) : 1.0f;
                 float shakeX = shakeMode ? line.getWordShakeX(seg.wordIndex(), now, speedMul) : 0.0f;
                 float shakeY = shakeMode ? line.getWordShakeY(seg.wordIndex(), now, speedMul) : 0.0f;
                 float rotation = shakeMode ? line.getWordRotation(seg.wordIndex(), now, speedMul) : 0.0f;
+                if (segDropHit && "PULSE_SHAKE".equalsIgnoreCase(dropStyle)) {
+                    long dBucket = now / 45L;
+                    float amp = 1.2f * dropEnv + 1.8f * dropFlash;
+                    shakeX += (LyricLine.hash01(dBucket * 131L + (long)seg.wordIndex() * 31L + 5L) * 2.0f - 1.0f) * amp;
+                    shakeY += (LyricLine.hash01(dBucket * 197L + (long)seg.wordIndex() * 47L + 11L) * 2.0f - 1.0f) * amp * 0.85f;
+                    rotation += (LyricLine.hash01(dBucket * 263L + (long)seg.wordIndex() * 61L + 17L) * 2.0f - 1.0f) * (3.5f * dropFlash + 1.4f * beatPulse * dropEnv);
+                }
+                float wordScale = 1.0f;
+                if (segEmp > 0 && isEmphasisScalePop(empStyle)) {
+                    wordScale = (segEmp >= 2 ? 1.14f : 1.09f) + (segWordActive ? 0.04f : 0.0f);
+                }
+                if (segDropHit) {
+                    wordScale = Math.max(wordScale, 1.0f + dropEnv * 0.05f + dropFlash * 0.07f);
+                }
                 float segCenterX = (float)(slStartX + seg.xStart()) + (float)(seg.xEnd() - seg.xStart()) * 0.5f;
                 float segCenterY = y + 4.5f;
-                boolean segTransformed = shakeMode && (Math.abs(shakeX) > 0.001f || Math.abs(shakeY) > 0.001f || Math.abs(rotation) > 0.001f);
+                boolean segTransformed = Math.abs(shakeX) > 0.001f || Math.abs(shakeY) > 0.001f || Math.abs(rotation) > 0.001f || Math.abs(wordScale - 1.0f) > 0.002f;
                 if (segTransformed) {
                     matrices.method_22903();
                     matrices.method_46416(segCenterX + shakeX, segCenterY + shakeY, 0.0f);
                     if (Math.abs(rotation) > 0.001f) {
                         matrices.method_22907((Quaternionfc)new Quaternionf().rotationZ((float)Math.toRadians(rotation)));
                     }
+                    if (Math.abs(wordScale - 1.0f) > 0.002f) {
+                        matrices.method_22905(wordScale, wordScale, 1.0f);
+                    }
                     matrices.method_46416(-segCenterX, -segCenterY, 0.0f);
                 }
                 Matrix4f segMatrix = new Matrix4f(matrices.method_23760().method_23761());
-                if (shakeMode && HudConfig.INSTANCE.subtitlesUnderlineEnabled && activeSeg && seg.xEnd() > seg.xStart()) {
-                    int underAlpha = (int)(line.getCharAlpha(start, effectivePosMs) * overallAlpha * 255.0f);
-                    if (underAlpha > 8) {
-                        int underRgb = (HudConfig.INSTANCE.subtitlesUnderlineColor == 0x00E5FF ? activeColor : HudConfig.INSTANCE.subtitlesUnderlineColor) & 0xFFFFFF;
-                        float thickness = Math.max(1.0f, (float)Math.ceil(HudConfig.INSTANCE.subtitlesUnderlineThickness));
-                        drawQuad3D(segMatrix, consumers, (float)(slStartX + seg.xStart()), y + (float)fontHeight + 1.0f, 0.01f, (float)(seg.xEnd() - seg.xStart()), thickness, underRgb >> 16 & 0xFF, underRgb >> 8 & 0xFF, underRgb & 0xFF, Math.min(255, underAlpha));
+                if (seg.xEnd() > seg.xStart()) {
+                    if (segDropHit) {
+                        int dAlpha = Math.max(8, Math.min(255, (int)(overallAlpha * (0.45f + 0.55f * dropEnv) * 255.0f)));
+                        float dThick = 1.6f + dropFlash * 1.0f;
+                        drawQuad3D(segMatrix, consumers, (float)(slStartX + seg.xStart()), y + (float)fontHeight + 1.0f, 0.01f, (float)(seg.xEnd() - seg.xStart()), dThick, dropRgb >> 16 & 0xFF, dropRgb >> 8 & 0xFF, dropRgb & 0xFF, dAlpha);
+                        drewQuad3D = true;
+                    } else if (shakeMode && HudConfig.INSTANCE.subtitlesUnderlineEnabled && activeSeg) {
+                        int underAlpha = (int)(line.getCharAlpha(start, effectivePosMs) * overallAlpha * 255.0f);
+                        if (underAlpha > 8) {
+                            int underRgb = (HudConfig.INSTANCE.subtitlesUnderlineColor == 0x00E5FF ? activeColor : HudConfig.INSTANCE.subtitlesUnderlineColor) & 0xFFFFFF;
+                            float thickness = Math.max(1.0f, (float)Math.ceil(HudConfig.INSTANCE.subtitlesUnderlineThickness));
+                            drawQuad3D(segMatrix, consumers, (float)(slStartX + seg.xStart()), y + (float)fontHeight + 1.0f, 0.01f, (float)(seg.xEnd() - seg.xStart()), thickness, underRgb >> 16 & 0xFF, underRgb >> 8 & 0xFF, underRgb & 0xFF, Math.min(255, underAlpha));
+                            drewQuad3D = true;
+                        }
+                    } else if (segEmp > 0 && isEmphasisUnderline(empStyle)) {
+                        float baseAlpha = (segWordActive || line.isCharPronounced(start, effectivePosMs)) ? 1.0f : 0.72f;
+                        int empAlpha = Math.max(8, Math.min(255, (int)(baseAlpha * overallAlpha * 255.0f)));
+                        float empThick = segEmp >= 2 ? 1.6f : 1.2f;
+                        drawQuad3D(segMatrix, consumers, (float)(slStartX + seg.xStart()), y + (float)fontHeight + 1.0f, 0.01f, (float)(seg.xEnd() - seg.xStart()), empThick, empRgb >> 16 & 0xFF, empRgb >> 8 & 0xFF, empRgb & 0xFF, empAlpha);
                         drewQuad3D = true;
                     }
                 }
@@ -691,6 +798,16 @@ public class LyricsRenderer {
                         }
 
                         int color = line.getCharColor(i, effectivePosMs, now, animMode, textRgb, finalAlpha, activeColor);
+                        boolean manualColor = line.getRawCharColor(i) != -1;
+                        byte charEmp = empEnabled ? line.getCharEmphasis(i) : 0;
+                        if (charEmp > 0 && !manualColor) {
+                            boolean charAct = line.isCharActive(i, effectivePosMs);
+                            boolean charPron = line.isCharPronounced(i, effectivePosMs);
+                            color = applyEmphasisColor(color, empRgb, charEmp, charAct, charPron);
+                        }
+                        if (dropActiveVisual && !manualColor) {
+                            color = applyDropColor(color, dropRgb, segDropHit ? dropEnv : dropEnv * 0.42f, segDropHit ? dropFlash : dropFlash * 0.25f);
+                        }
                         float drawY = y + charAnimY;
                         float drawX = (float)charX + scatterX;
                         if (glitchEnv > 0.0f) {
@@ -704,6 +821,12 @@ public class LyricsRenderer {
                             float fadeBlur = Math.min(1.0f, (float)(now - bubble.fadeOutStartSystemTimeMs) / (float)Math.max(120L, bubble.fadeOutDurationMs));
                             blurVal = Math.max(blurVal, fadeBlur * fadeBlur);
                         }
+                        boolean charBold = (charEmp > 0 && isEmphasisBold(empStyle)) || segDropHit;
+                        boolean charGlow = (charEmp > 0 && isEmphasisGlow(empStyle)) || (segDropHit && "COLOR_GLOW".equalsIgnoreCase(dropStyle));
+                        int cAlpha = color >>> 24 & 0xFF;
+                        int boldColor = Math.max(4, Math.round((float)cAlpha * 0.80f)) << 24 | (color & 0xFFFFFF);
+                        int glowRgb = segDropHit ? dropRgb : empRgb;
+                        int glowColor = Math.max(4, Math.round((float)cAlpha * (segDropHit ? (0.28f + 0.14f * beatPulse) : 0.22f))) << 24 | glowRgb;
 
                         boolean hasTransform = Math.abs(tiltX) > 0.01f || Math.abs(randomYaw) > 0.01f || Math.abs(scatterZ) > 0.01f;
                         if (hasTransform) {
@@ -725,7 +848,15 @@ public class LyricsRenderer {
                                 drawSingleGlyph3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, layerType, light);
                                 matrices.method_22909();
                             }
+                            if (charGlow && !Character.isWhitespace(c)) {
+                                Matrix4f tm = matrices.method_23760().method_23761();
+                                drawSingleGlyph3D(tm, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX - 0.65f, drawY, -0.004f, glowColor, seeThrough, layerType, light);
+                                drawSingleGlyph3D(tm, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.65f, drawY, -0.004f, glowColor, seeThrough, layerType, light);
+                            }
                             drawGlyphBlurred3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX, drawY, 0.0f, color, seeThrough, layerType, light, blurVal);
+                            if (charBold && !Character.isWhitespace(c)) {
+                                drawGlyphBlurred3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.55f, drawY, 0.002f, boldColor, seeThrough, layerType, light, blurVal);
+                            }
                             matrices.method_46416(pivotX, pivotY, 0.0f);
                             matrices.method_22907((Quaternionfc)new Quaternionf().rotationY((float)Math.PI));
                             matrices.method_46416(-pivotX, -pivotY, 0.0f);
@@ -735,7 +866,15 @@ public class LyricsRenderer {
                                 drawSingleGlyph3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, layerType, light);
                                 matrices.method_22909();
                             }
+                            if (charGlow && !Character.isWhitespace(c)) {
+                                Matrix4f bm = matrices.method_23760().method_23761();
+                                drawSingleGlyph3D(bm, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX - 0.65f, drawY, -0.004f, glowColor, seeThrough, layerType, light);
+                                drawSingleGlyph3D(bm, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.65f, drawY, -0.004f, glowColor, seeThrough, layerType, light);
+                            }
                             drawGlyphBlurred3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX, drawY, 0.0f, color, seeThrough, layerType, light, blurVal);
+                            if (charBold && !Character.isWhitespace(c)) {
+                                drawGlyphBlurred3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.55f, drawY, 0.002f, boldColor, seeThrough, layerType, light, blurVal);
+                            }
                             matrices.method_22909();
                         } else {
                             if (hasShadow && shadowAlpha > 0) {
@@ -744,9 +883,19 @@ public class LyricsRenderer {
                                 drawSingleGlyph3D(matrices.method_23760().method_23761(), consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.8f, drawY + 0.8f, 0.0f, shadowColor, seeThrough, layerType, light);
                                 matrices.method_22909();
                             }
+                            if (charGlow && !Character.isWhitespace(c)) {
+                                drawSingleGlyph3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX - 0.65f, drawY, -0.004f, glowColor, seeThrough, layerType, light);
+                                drawSingleGlyph3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.65f, drawY, -0.004f, glowColor, seeThrough, layerType, light);
+                            }
                             drawGlyphBlurred3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX, drawY, 0.0f, color, seeThrough, layerType, light, blurVal);
-                            if (activeSeg && HudConfig.INSTANCE.subtitlesChromaEnabled) {
+                            if (charBold && !Character.isWhitespace(c)) {
+                                drawGlyphBlurred3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + 0.55f, drawY, 0.002f, boldColor, seeThrough, layerType, light, blurVal);
+                            }
+                            if ((activeSeg && HudConfig.INSTANCE.subtitlesChromaEnabled) || (segDropHit && (dropFlash > 0.22f || "GLITCH_IMPACT".equalsIgnoreCase(dropStyle)))) {
                                 float chroma = LyricLine.getChromaOffset(i, now);
+                                if (segDropHit && chroma < 0.8f) {
+                                    chroma = Math.max(chroma, 1.1f * (0.4f + dropFlash));
+                                }
                                 if (chroma > 0.1f) {
                                     int chromaAlpha = Math.max(8, Math.min(255, (int)(finalAlpha * 255.0f * 0.9f)));
                                     drawSingleGlyph3D(segMatrix, consumers, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, drawX + chroma, drawY, -0.005f, chromaAlpha << 24 | 0xFF0000, seeThrough, layerType, light);
@@ -875,6 +1024,12 @@ public class LyricsRenderer {
         boolean isKaraokeMode = "KARAOKE".equalsIgnoreCase(effectiveMode);
         float trackScale = state.isActive() ? HudConfig.INSTANCE.getTrackScale(state.artist(), state.title(), 1.0f) : 1.0f;
         float baseScale = Math.max(0.25f, HudConfig.INSTANCE.subtitlesScale * trackScale);
+        boolean dropEnabled2D = HudConfig.INSTANCE.subtitlesDropReactionEnabled;
+        float dropEnv2D = dropEnabled2D ? AudioDropDetector.INSTANCE.getDropIntensity() : 0.0f;
+        float dropFlash2D = dropEnabled2D ? AudioDropDetector.INSTANCE.getImpactFlash() : 0.0f;
+        float beatPulse2D = dropEnabled2D ? AudioDropDetector.INSTANCE.getBeatPulse() : 0.0f;
+        String dropStyle2D = HudConfig.INSTANCE.subtitlesDropStyle != null ? HudConfig.INSTANCE.subtitlesDropStyle : "PULSE_SHAKE";
+        float dropBubbleScale2D = computeDropBubbleScale(dropEnv2D, dropFlash2D, beatPulse2D, dropStyle2D);
         String trackFont = state.isActive() ? HudConfig.INSTANCE.getTrackFont(state.artist(), state.title(), HudConfig.INSTANCE.subtitlesFont) : HudConfig.INSTANCE.subtitlesFont;
         int maxAllowedWidth = LyricLine.getMaxAllowedWidth2D(screenWidth);
         float anchorCenterX = (float)((double)screenWidth * HudConfig.INSTANCE.sub2DPositionX);
@@ -929,7 +1084,7 @@ public class LyricsRenderer {
                     scaleMul *= (1.0f - 0.08f * exitP);
                 }
                 if (overallAlpha <= 0.005f) continue;
-                scale = Math.max(0.2f, scaleMul * baseScale);
+                scale = Math.max(0.2f, scaleMul * baseScale * dropBubbleScale2D);
                 float offX = bubble.getOffsetX(now) * p;
                 float breathY = (float)Math.sin((double)(now - bubble.spawnSystemTimeMs) / 520.0) * (bubble.isFastPaced ? 0.6f : 1.2f) * p;
                 float targetTopY = anchorCenterY - (float)glyphHeight * 0.5f * scale;
@@ -942,7 +1097,7 @@ public class LyricsRenderer {
             } else {
                 overallAlpha = bubble.getOverallAlpha(currentPosMs, now);
                 if (overallAlpha <= 0.005f) continue;
-                scale = Math.max(0.2f, bubble.getScale(now) * baseScale);
+                scale = Math.max(0.2f, bubble.getScale(now) * baseScale * dropBubbleScale2D);
                 float offX = bubble.getOffsetX(now);
                 float offY = bubble.getOffsetY(now);
                 float baseOriginX = bubble.centered2D ? (anchorCenterX - (float)maxWidth * 0.5f * scale) : bubble.screenX;
@@ -1115,6 +1270,17 @@ public class LyricsRenderer {
         boolean lineSweepMode = "KARAOKE_LINE".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:line>") || line.rawText.contains("<anim:karaoke_line>")));
         boolean blurMode = "BLUR_FOCUS".equalsIgnoreCase(animMode) || (line.rawText != null && (line.rawText.contains("<anim:blur>") || line.rawText.contains("<anim:blur_focus>")));
         boolean explosionMode = bubble.isExplosionAnim();
+        boolean dropEnabled = HudConfig.INSTANCE.subtitlesDropReactionEnabled;
+        float dropEnv = dropEnabled ? AudioDropDetector.INSTANCE.getDropIntensity() : 0.0f;
+        float dropFlash = dropEnabled ? AudioDropDetector.INSTANCE.getImpactFlash() : 0.0f;
+        float beatPulse = dropEnabled ? AudioDropDetector.INSTANCE.getBeatPulse() : 0.0f;
+        String dropStyle = HudConfig.INSTANCE.subtitlesDropStyle != null ? HudConfig.INSTANCE.subtitlesDropStyle : "PULSE_SHAKE";
+        int dropRgb = HudConfig.INSTANCE.subtitlesDropColor & 0xFFFFFF;
+        boolean dropActiveVisual = dropEnv > 0.02f;
+        boolean empEnabled = HudConfig.INSTANCE.subtitlesEmphasisEnabled && line.hasAnyEmphasis();
+        int empRgb = HudConfig.INSTANCE.subtitlesEmphasisColor & 0xFFFFFF;
+        String empStyle = HudConfig.INSTANCE.subtitlesEmphasisStyle != null ? HudConfig.INSTANCE.subtitlesEmphasisStyle : "UNDERLINE_BOLD";
+        boolean needWordSegs = shakeMode || empEnabled || dropActiveVisual;
         if (HudConfig.INSTANCE.subtitlesBgEnabled && maxWidth > 0) {
             float bgFade = 1.0f;
             if (explosionMode) {
@@ -1136,6 +1302,13 @@ public class LyricsRenderer {
         }
         float glitchEnv = shakeMode ? LyricLine.getGlitchEnvelope(now) : 0.0f;
         int glitchColor = HudConfig.INSTANCE.subtitlesGlitchColor & 0xFFFFFF;
+        if (dropActiveVisual && "GLITCH_IMPACT".equalsIgnoreCase(dropStyle)) {
+            float dropGlitch = Math.min(1.0f, dropFlash * 0.95f + beatPulse * dropEnv * 0.50f);
+            if (dropGlitch > glitchEnv) {
+                glitchEnv = dropGlitch;
+                glitchColor = dropRgb;
+            }
+        }
         for (int lineIdx = 0; lineIdx < subLines.size(); ++lineIdx) {
             LyricLine.SubLine sl = subLines.get(lineIdx);
             int yOffset = lineIdx * lineHeight;
@@ -1148,7 +1321,7 @@ public class LyricsRenderer {
                     context.method_25294(slStartX, yOffset + fontHeight + 1, slStartX + barW, yOffset + fontHeight + 2, barA << 24 | activeColor & 0xFFFFFF);
                 }
             }
-            List<LyricLine.WordSeg> segs = shakeMode ? line.getWordSegments(sl, textRenderer, trackFont) : List.of();
+            List<LyricLine.WordSeg> segs = needWordSegs ? line.getWordSegments(sl, textRenderer, trackFont) : List.of();
             if (segs.isEmpty()) {
                 segs = List.of(new LyricLine.WordSeg(-1, sl.charStart(), sl.charEnd(), 0, sl.width()));
             }
@@ -1156,31 +1329,68 @@ public class LyricsRenderer {
                 int charX = slStartX + seg.xStart();
                 int start = Math.max(0, seg.charStart());
                 int end = Math.min(text.length(), seg.charEnd());
-                boolean activeSeg = shakeMode && line.isSegmentActive(start, end, effectivePosMs);
+                boolean segWordActive = needWordSegs && line.isSegmentActive(start, end, effectivePosMs);
+                boolean activeSeg = shakeMode && segWordActive;
+                byte segEmp = empEnabled ? line.getMaxEmphasisInRange(start, end) : 0;
+                boolean segDropHit = dropActiveVisual && (segWordActive || segs.size() == 1);
                 float speedMul = activeSeg ? Math.max(1.0f, HudConfig.INSTANCE.subtitlesActiveShakeMultiplier) : 1.0f;
                 float shakeX = shakeMode ? line.getWordShakeX(seg.wordIndex(), now, speedMul) : 0.0f;
                 float shakeY = shakeMode ? line.getWordShakeY(seg.wordIndex(), now, speedMul) : 0.0f;
                 float rotation = shakeMode ? line.getWordRotation(seg.wordIndex(), now, speedMul) : 0.0f;
+                if (segDropHit && "PULSE_SHAKE".equalsIgnoreCase(dropStyle)) {
+                    long dBucket = now / 45L;
+                    float amp = 1.2f * dropEnv + 1.8f * dropFlash;
+                    shakeX += (LyricLine.hash01(dBucket * 131L + (long)seg.wordIndex() * 31L + 5L) * 2.0f - 1.0f) * amp;
+                    shakeY += (LyricLine.hash01(dBucket * 197L + (long)seg.wordIndex() * 47L + 11L) * 2.0f - 1.0f) * amp * 0.85f;
+                    rotation += (LyricLine.hash01(dBucket * 263L + (long)seg.wordIndex() * 61L + 17L) * 2.0f - 1.0f) * (3.5f * dropFlash + 1.4f * beatPulse * dropEnv);
+                }
+                float wordScale = 1.0f;
+                if (segEmp > 0 && isEmphasisScalePop(empStyle)) {
+                    wordScale = (segEmp >= 2 ? 1.14f : 1.09f) + (segWordActive ? 0.04f : 0.0f);
+                }
+                if (segDropHit) {
+                    wordScale = Math.max(wordScale, 1.0f + dropEnv * 0.05f + dropFlash * 0.07f);
+                }
                 float segCenterX = (float)(slStartX + seg.xStart()) + (float)(seg.xEnd() - seg.xStart()) * 0.5f;
                 float segCenterY = (float)yOffset + 4.5f;
-                boolean segTransformed = shakeMode && (Math.abs(shakeX) > 0.005f || Math.abs(shakeY) > 0.005f || Math.abs(rotation) > 0.01f);
+                boolean segTransformed = Math.abs(shakeX) > 0.005f || Math.abs(shakeY) > 0.005f || Math.abs(rotation) > 0.01f || Math.abs(wordScale - 1.0f) > 0.002f;
                 if (segTransformed) {
                     context.method_51448().pushMatrix();
                     context.method_51448().translate(segCenterX + shakeX, segCenterY + shakeY);
                     if (Math.abs(rotation) > 0.01f) {
                         context.method_51448().rotate((float)Math.toRadians(rotation));
                     }
+                    if (Math.abs(wordScale - 1.0f) > 0.002f) {
+                        context.method_51448().scale(wordScale, wordScale);
+                    }
                     context.method_51448().translate(-segCenterX, -segCenterY);
                 }
-                if (shakeMode && HudConfig.INSTANCE.subtitlesUnderlineEnabled && activeSeg && seg.xEnd() > seg.xStart()) {
-                    int underAlpha = (int)(line.getCharAlpha(start, effectivePosMs) * overallAlpha * 255.0f);
-                    if (underAlpha > 8) {
-                        int underRgb = (HudConfig.INSTANCE.subtitlesUnderlineColor == 0x00E5FF ? activeColor : HudConfig.INSTANCE.subtitlesUnderlineColor) & 0xFFFFFF;
-                        int thickness = Math.max(1, (int)Math.ceil(HudConfig.INSTANCE.subtitlesUnderlineThickness));
+                if (seg.xEnd() > seg.xStart()) {
+                    if (segDropHit) {
+                        int dAlpha = Math.max(8, Math.min(255, (int)(overallAlpha * (0.45f + 0.55f * dropEnv) * 255.0f)));
+                        int thickness = dropFlash > 0.30f ? 2 : 1;
                         int ux0 = slStartX + seg.xStart();
                         int ux1 = slStartX + seg.xEnd();
                         int uy0 = yOffset + fontHeight + 1;
-                        context.method_25294(ux0, uy0, ux1, uy0 + thickness, Math.min(255, underAlpha) << 24 | underRgb);
+                        context.method_25294(ux0, uy0, ux1, uy0 + thickness, dAlpha << 24 | dropRgb);
+                    } else if (shakeMode && HudConfig.INSTANCE.subtitlesUnderlineEnabled && activeSeg) {
+                        int underAlpha = (int)(line.getCharAlpha(start, effectivePosMs) * overallAlpha * 255.0f);
+                        if (underAlpha > 8) {
+                            int underRgb = (HudConfig.INSTANCE.subtitlesUnderlineColor == 0x00E5FF ? activeColor : HudConfig.INSTANCE.subtitlesUnderlineColor) & 0xFFFFFF;
+                            int thickness = Math.max(1, (int)Math.ceil(HudConfig.INSTANCE.subtitlesUnderlineThickness));
+                            int ux0 = slStartX + seg.xStart();
+                            int ux1 = slStartX + seg.xEnd();
+                            int uy0 = yOffset + fontHeight + 1;
+                            context.method_25294(ux0, uy0, ux1, uy0 + thickness, Math.min(255, underAlpha) << 24 | underRgb);
+                        }
+                    } else if (segEmp > 0 && isEmphasisUnderline(empStyle)) {
+                        float baseAlpha = (segWordActive || line.isCharPronounced(start, effectivePosMs)) ? 1.0f : 0.72f;
+                        int empAlpha = Math.max(8, Math.min(255, (int)(baseAlpha * overallAlpha * 255.0f)));
+                        int thickness = segEmp >= 2 ? 2 : 1;
+                        int ux0 = slStartX + seg.xStart();
+                        int ux1 = slStartX + seg.xEnd();
+                        int uy0 = yOffset + fontHeight + 1;
+                        context.method_25294(ux0, uy0, ux1, uy0 + thickness, empAlpha << 24 | empRgb);
                     }
                 }
                 for (int i = start; i < end; ++i) {
@@ -1219,6 +1429,16 @@ public class LyricsRenderer {
                         float charAnimY = line.getCharAnimationOffsetY(i, effectivePosMs, now, animMode, maxCharFall);
                         float scatterX = line.getCharScatterX(i, effectivePosMs, animMode, lineIdx, subLines.size(), charPosInLine, lineLength, maxCharFall);
                         int color = line.getCharColor(i, effectivePosMs, now, animMode, textRgb, finalAlpha, activeColor);
+                        boolean manualColor = line.getRawCharColor(i) != -1;
+                        byte charEmp = empEnabled ? line.getCharEmphasis(i) : 0;
+                        if (charEmp > 0 && !manualColor) {
+                            boolean charAct = line.isCharActive(i, effectivePosMs);
+                            boolean charPron = line.isCharPronounced(i, effectivePosMs);
+                            color = applyEmphasisColor(color, empRgb, charEmp, charAct, charPron);
+                        }
+                        if (dropActiveVisual && !manualColor) {
+                            color = applyDropColor(color, dropRgb, segDropHit ? dropEnv : dropEnv * 0.42f, segDropHit ? dropFlash : dropFlash * 0.25f);
+                        }
                         int baseY = (int)((float)yOffset + charAnimY);
                         int drawCharX = charX + (int)scatterX;
 
@@ -1306,6 +1526,12 @@ public class LyricsRenderer {
                             float fadeBlur = Math.min(1.0f, (float)(now - bubble.fadeOutStartSystemTimeMs) / (float)Math.max(120L, bubble.fadeOutDurationMs));
                             blurVal = Math.max(blurVal, fadeBlur * fadeBlur);
                         }
+                        boolean charBold = (charEmp > 0 && isEmphasisBold(empStyle)) || segDropHit;
+                        boolean charGlow = (charEmp > 0 && isEmphasisGlow(empStyle)) || (segDropHit && "COLOR_GLOW".equalsIgnoreCase(dropStyle));
+                        int cAlpha = color >>> 24 & 0xFF;
+                        int boldColor = Math.max(4, Math.round((float)cAlpha * 0.80f)) << 24 | (color & 0xFFFFFF);
+                        int glowRgb = segDropHit ? dropRgb : empRgb;
+                        int glowColor = Math.max(4, Math.round((float)cAlpha * (segDropHit ? (0.28f + 0.14f * beatPulse) : 0.22f))) << 24 | glowRgb;
 
                         int rx = Math.round(renderCharX);
                         int ry = Math.round(renderCharY);
@@ -1322,9 +1548,22 @@ public class LyricsRenderer {
                         if (hasShadow && shadowAlpha > 0) {
                             drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, rx + 1, ry + 1, shadowColor);
                         }
+                        if (charGlow && !Character.isWhitespace(c)) {
+                            drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, rx - 1, ry, glowColor);
+                            drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, rx + 1, ry, glowColor);
+                        }
                         drawGlyphBlurred2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, rx, ry, color, blurVal);
-                        if (activeSeg && HudConfig.INSTANCE.subtitlesChromaEnabled) {
+                        if (charBold && !Character.isWhitespace(c)) {
+                            context.method_51448().pushMatrix();
+                            context.method_51448().translate(0.55f, 0.0f);
+                            drawGlyphBlurred2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, rx, ry, boldColor, blurVal);
+                            context.method_51448().popMatrix();
+                        }
+                        if ((activeSeg && HudConfig.INSTANCE.subtitlesChromaEnabled) || (segDropHit && (dropFlash > 0.22f || "GLITCH_IMPACT".equalsIgnoreCase(dropStyle)))) {
                             float chroma = LyricLine.getChromaOffset(i, now);
+                            if (segDropHit && chroma < 0.8f) {
+                                chroma = Math.max(chroma, 1.1f * (0.4f + dropFlash));
+                            }
                             if (chroma > 0.1f) {
                                 int chromaAlpha = Math.max(8, Math.min(255, (int)(finalAlpha * 255.0f * 0.9f)));
                                 drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, Math.round(renderCharX + chroma), ry, chromaAlpha << 24 | 0xFF0000);
@@ -1408,10 +1647,14 @@ public class LyricsRenderer {
                     charComp = getCachedStyledChar(charFont.trim(), renderStr);
                     charW = textRenderer.method_27525(charComp);
                 }
+                int previewColor = nextColor;
+                if (HudConfig.INSTANCE.subtitlesEmphasisEnabled && previewLine.getCharEmphasis(i) > 0 && previewLine.getRawCharColor(i) == -1) {
+                    previewColor = LyricLine.blendTo(nextColor, HudConfig.INSTANCE.subtitlesEmphasisColor & 0xFFFFFF, 0.42f);
+                }
                 if (hasShadow) {
                     drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, charX + 1, yOff + 1, shadowColor);
                 }
-                drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, charX, yOff, nextColor);
+                drawSingleGlyph2D(context, textRenderer, isCustom, isDefaultFont, customGlyph, charComp, renderStr, charX, yOff, previewColor);
                 charX += charW;
             }
         }

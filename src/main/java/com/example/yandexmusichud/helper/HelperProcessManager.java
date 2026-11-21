@@ -1,9 +1,12 @@
 package com.example.yandexmusichud.helper;
 
+import com.example.yandexmusichud.audio.AudioDropDetector;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -33,11 +36,18 @@ public class HelperProcessManager {
     public static HelperProcessManager INSTANCE;
     private static final String HELPER_EXE_NAME = "YandexMusicHelper.exe";
     private static final String DUCK_HELPER_EXE_NAME = "SessionDuckHelper.exe";
+    private static final String DROP_MONITOR_EXE_NAME = "AudioDropMonitor.exe";
     private static final String PORT_FILE_NAME = "yandexmusichud_port.txt";
     private static final String PID_FILE_NAME = "yandexmusichud_pid.txt";
     private Process helperProcess;
     private Process duckHelperProcess;
     private OutputStream duckHelperStdin;
+    private final Object dropMonitorLock = new Object();
+    private Process dropMonitorProcess;
+    private OutputStream dropMonitorStdin;
+    private Thread dropMonitorReaderThread;
+    private volatile long lastDropNeedMs = 0L;
+    private volatile long lastDropLaunchAttemptMs = 0L;
     private volatile float lastSentDuckFactor = 1.0f;
     private double linuxBaseVolume = -1.0;
     private int macSpotifyBaseVol = -1;
@@ -1027,6 +1037,108 @@ public class HelperProcessManager {
         }
     }
 
+    public void updateDropMonitorState(boolean shouldRun) {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (!os.contains("win")) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (shouldRun) {
+            this.lastDropNeedMs = now;
+            Process p = this.dropMonitorProcess;
+            if ((p == null || !p.isAlive()) && now - this.lastDropLaunchAttemptMs >= 3000L) {
+                this.lastDropLaunchAttemptMs = now;
+                try {
+                    this.duckExecutor.execute(this::ensureDropMonitorStartedSync);
+                } catch (Exception ignored) {}
+            }
+        } else {
+            boolean featureOff = com.example.yandexmusichud.config.HudConfig.INSTANCE == null
+                || !com.example.yandexmusichud.config.HudConfig.INSTANCE.subtitlesDropReactionEnabled;
+            if ((featureOff || now - this.lastDropNeedMs > 8000L) && this.dropMonitorProcess != null) {
+                try {
+                    this.duckExecutor.execute(this::closeDropMonitor);
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private void ensureDropMonitorStartedSync() {
+        synchronized (this.dropMonitorLock) {
+            if (this.dropMonitorProcess != null && this.dropMonitorProcess.isAlive()) {
+                return;
+            }
+            try {
+                Path helperDir = FabricLoader.getInstance().getConfigDir().resolve("yandexmusichud");
+                Path exePath = helperDir.resolve(DROP_MONITOR_EXE_NAME);
+                this.extractResourceIfNeeded("/helper/" + DROP_MONITOR_EXE_NAME, exePath);
+                if (!Files.exists(exePath, new LinkOption[0])) {
+                    return;
+                }
+                ProcessBuilder pb = new ProcessBuilder(exePath.toString(), String.valueOf(ProcessHandle.current().pid()));
+                pb.directory(helperDir.toFile());
+                pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+                Process proc = pb.start();
+                this.dropMonitorProcess = proc;
+                this.dropMonitorStdin = proc.getOutputStream();
+                Thread reader = new Thread(() -> this.readDropMonitorStdout(proc), "MusicSubtitles-DropMonitorReader");
+                reader.setDaemon(true);
+                reader.start();
+                this.dropMonitorReaderThread = reader;
+            } catch (Exception e) {
+                this.closeDropMonitor();
+            }
+        }
+    }
+
+    private void readDropMonitorStdout(Process proc) {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                int sp1 = trimmed.indexOf(' ');
+                if (sp1 <= 0) {
+                    continue;
+                }
+                int sp2 = trimmed.indexOf(' ', sp1 + 1);
+                if (sp2 <= sp1 + 1) {
+                    continue;
+                }
+                try {
+                    float rms = Float.parseFloat(trimmed.substring(0, sp1));
+                    float bass = Float.parseFloat(trimmed.substring(sp1 + 1, sp2));
+                    float high = Float.parseFloat(trimmed.substring(sp2 + 1));
+                    AudioDropDetector.INSTANCE.feedLoopbackTelemetry(rms, bass, high);
+                } catch (NumberFormatException ignored) {}
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void closeDropMonitor() {
+        synchronized (this.dropMonitorLock) {
+            if (this.dropMonitorStdin != null) {
+                try {
+                    this.dropMonitorStdin.write("exit\n".getBytes(StandardCharsets.UTF_8));
+                    this.dropMonitorStdin.flush();
+                    this.dropMonitorStdin.close();
+                } catch (Exception ignored) {}
+                this.dropMonitorStdin = null;
+            }
+            if (this.dropMonitorProcess != null) {
+                try {
+                    if (!this.dropMonitorProcess.waitFor(200L, TimeUnit.MILLISECONDS)) {
+                        this.dropMonitorProcess.destroyForcibly();
+                    }
+                } catch (Exception ignored) {}
+                this.dropMonitorProcess = null;
+            }
+            this.dropMonitorReaderThread = null;
+        }
+    }
+
     private static String escapeJson(String s) {
         if (s == null) {
             return "";
@@ -1060,6 +1172,7 @@ public class HelperProcessManager {
     public synchronized void stop() {
         this.started = false;
         this.closeDuckHelper();
+        this.closeDropMonitor();
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (!os.contains("win") && (this.linuxBaseVolume >= 0.0 || this.macSpotifyBaseVol >= 0 || this.macMusicBaseVol >= 0)) {
             this.lastSentDuckFactor = 1.0f;

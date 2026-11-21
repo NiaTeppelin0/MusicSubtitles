@@ -1,6 +1,7 @@
 package com.example.yandexmusichud.hud;
 
 import com.example.yandexmusichud.YandexMusicHudMod;
+import com.example.yandexmusichud.audio.AudioDropDetector;
 import com.example.yandexmusichud.config.HudConfig;
 import com.example.yandexmusichud.config.SettingsProfileManager;
 import com.example.yandexmusichud.hud.ColorWheelWidget;
@@ -547,7 +548,7 @@ extends class_437 {
         int contentY = this.panelY + (this.dockSide != 0 ? 22 : 46);
         int initialRgb = this.getCurrentTargetColor();
         int wheelSize = this.dockSide != 0 ? 68 : 80;
-        this.paletteColorWheel = new ColorWheelWidget(contentX + 2, contentY + 24, wheelSize, initialRgb, rgb -> {
+        this.paletteColorWheel = new ColorWheelWidget(contentX + 2, contentY + 40, wheelSize, initialRgb, rgb -> {
             this.setCurrentTargetColor((int)rgb);
         });
     }
@@ -560,6 +561,8 @@ extends class_437 {
             case 3 -> HudConfig.INSTANCE.subtitlesColor;
             case 4 -> HudConfig.INSTANCE.subtitlesBgColor;
             case 5 -> HudConfig.INSTANCE.subtitlesActiveColor;
+            case 6 -> HudConfig.INSTANCE.subtitlesEmphasisColor;
+            case 7 -> HudConfig.INSTANCE.subtitlesDropColor;
             default -> 0xFFFFFF;
         };
     }
@@ -572,6 +575,8 @@ extends class_437 {
             case 3 -> HudConfig.INSTANCE.subtitlesColor = rgb;
             case 4 -> HudConfig.INSTANCE.subtitlesBgColor = rgb;
             case 5 -> HudConfig.INSTANCE.subtitlesActiveColor = rgb;
+            case 6 -> HudConfig.INSTANCE.subtitlesEmphasisColor = rgb;
+            case 7 -> HudConfig.INSTANCE.subtitlesDropColor = rgb;
         }
     }
 
@@ -1235,11 +1240,18 @@ extends class_437 {
             this.method_37063(btnLiveEngine);
             this.registerHelp(btnLiveEngine.method_46426(), btnLiveEngine.method_46427(), btnLiveEngine.method_25368(), btnLiveEngine.method_25364(), "Движок STT", "Авто/Whisper: локальный OpenBLAS Whisper без ключей; Google: ваш ключ в googleSpeechApiKey.", "Работает полностью локально без встроенных API-ключей.");
         } else if (this.currentTab == 2) {
-            int pillW = (this.panelWidth - (this.dockSide != 0 ? 16 : 20) - 20) / 6;
-            String[] targetNames = new String[]{"Конфиг", "Фон HUD", "Полоса", "Текст", "Подложка", "Караоке"};
-            for (int i = 0; i < 6; ++i) {
+            int fullPalW = this.panelWidth - (this.dockSide != 0 ? 16 : 20);
+            int gapPal = 3;
+            int pillW = (fullPalW - gapPal * 3) / 4;
+            String[] targetNames = new String[]{"Конфиг", "Фон HUD", "Полоса", "Текст", "Подложка", "Караоке", "Слова", "Дроп"};
+            for (int i = 0; i < 8; ++i) {
                 int tIdx = i;
-                ModernButtonWidget btn = new ModernButtonWidget(contentX + i * (pillW + 4), contentY, pillW, 18, (class_2561)class_2561.method_43470(targetNames[i]), b -> {
+                int row = i / 4;
+                int col = i % 4;
+                int bx = contentX + col * (pillW + gapPal);
+                int by = contentY + row * 18;
+                int bw = col == 3 ? (fullPalW - (pillW + gapPal) * 3) : pillW;
+                ModernButtonWidget btn = new ModernButtonWidget(bx, by, bw, 16, (class_2561)class_2561.method_43470(targetNames[i]), b -> {
                     this.paletteTarget = tIdx;
                     this.screenShake = 0.0f;
                     if (this.paletteColorWheel != null) {
@@ -1252,9 +1264,9 @@ extends class_437 {
             }
             int wheelS = this.dockSide != 0 ? 68 : 80;
             int offsetResetX = wheelS + 12;
-            int resetW = this.panelWidth - (this.dockSide != 0 ? 16 : 20) - offsetResetX;
+            int resetW = fullPalW - offsetResetX;
             double curBr = this.paletteColorWheel != null ? (double)this.paletteColorWheel.getBrightness() : 1.0;
-            ModernSliderWidget sliderBr = new ModernSliderWidget(contentX + offsetResetX, contentY + 50, resetW, 18, "Яркость: ", curBr, val -> Math.round(val * 100.0) + "%", val -> {
+            ModernSliderWidget sliderBr = new ModernSliderWidget(contentX + offsetResetX, contentY + 66, resetW, 18, "Яркость: ", curBr, val -> Math.round(val * 100.0) + "%", val -> {
                 if (this.paletteColorWheel != null) {
                     this.paletteColorWheel.setBrightness(val.floatValue());
                     this.setCurrentTargetColor(this.paletteColorWheel.getRgb());
@@ -1263,7 +1275,7 @@ extends class_437 {
             sliderBr.setOnRelease(() -> HudConfig.save());
             this.method_37063(sliderBr);
 
-            ModernButtonWidget btnResetCol = new ModernButtonWidget(contentX + offsetResetX, contentY + 74, resetW, 18, (class_2561)class_2561.method_43470("Сбросить цвет"), b -> {
+            ModernButtonWidget btnResetCol = new ModernButtonWidget(contentX + offsetResetX, contentY + 88, resetW, 18, (class_2561)class_2561.method_43470("Сбросить цвет"), b -> {
                 switch (this.paletteTarget) {
                     case 0 -> HudConfig.INSTANCE.configBackgroundColor = 0x0A0D14;
                     case 1 -> HudConfig.INSTANCE.hudBackgroundColor = 0x0A0D14;
@@ -1271,6 +1283,8 @@ extends class_437 {
                     case 3 -> HudConfig.INSTANCE.subtitlesColor = -1;
                     case 4 -> HudConfig.INSTANCE.subtitlesBgColor = 0x11111E;
                     case 5 -> HudConfig.INSTANCE.subtitlesActiveColor = -10496;
+                    case 6 -> HudConfig.INSTANCE.subtitlesEmphasisColor = 0x38BDF8;
+                    case 7 -> HudConfig.INSTANCE.subtitlesDropColor = 0xFF2E63;
                 }
                 this.initColorWheels();
                 HudConfig.save();
@@ -1289,7 +1303,7 @@ extends class_437 {
                 boolean isCurPreset = curTargetRgb == presetRgb;
                 String swatchMark = isCurPreset ? (presetRgb == 0xF8FAFC || presetRgb == 0xF59E0B ? "§0✓" : "§f✓") : "";
                 int px = contentX + offsetResetX + pi * (presetW + presetGap);
-                int py = contentY + 96;
+                int py = contentY + 110;
                 ModernButtonWidget btnPreset = new ModernButtonWidget(px, py, presetW, 16, (class_2561)class_2561.method_43470(swatchMark), b -> {
                     this.setCurrentTargetColor(presetRgb);
                     if (this.paletteColorWheel != null) {
@@ -1912,6 +1926,68 @@ extends class_437 {
 
         c0 = ry;
         rY = c0 + 18;
+        ModernButtonWidget btnEmpToggle = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Важные слова: " + (HudConfig.INSTANCE.subtitlesEmphasisEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+            HudConfig.INSTANCE.subtitlesEmphasisEnabled = !HudConfig.INSTANCE.subtitlesEmphasisEnabled;
+            HudConfig.save();
+            this.triggerFeedback("Важные слова: " + (HudConfig.INSTANCE.subtitlesEmphasisEnabled ? "§aВКЛ" : "§cВЫКЛ"), HudConfig.INSTANCE.subtitlesEmphasisColor);
+            this.buildCleanWidgets();
+        });
+        this.addCleanScroll(btnEmpToggle, rY, "Важные слова", "Автовыделение хуков, припева и ударных слов", null);
+
+        ModernButtonWidget btnDropToggle = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Дроп по звуку: " + (HudConfig.INSTANCE.subtitlesDropReactionEnabled ? "§aВКЛ" : "§cВЫКЛ")), b -> {
+            HudConfig.INSTANCE.subtitlesDropReactionEnabled = !HudConfig.INSTANCE.subtitlesDropReactionEnabled;
+            if (!HudConfig.INSTANCE.subtitlesDropReactionEnabled) {
+                AudioDropDetector.INSTANCE.reset();
+            }
+            HudConfig.save();
+            this.triggerFeedback("Дроп по звуку: " + (HudConfig.INSTANCE.subtitlesDropReactionEnabled ? "§aВКЛ" : "§cВЫКЛ"), HudConfig.INSTANCE.subtitlesDropColor);
+            this.buildCleanWidgets();
+        });
+        this.addCleanScroll(btnDropToggle, rY, "Дроп по звуку", "Реакция субтитров на резкий скачок баса и энергии", null);
+
+        rY += 21;
+        ModernButtonWidget btnEmpStyle = new ModernButtonWidget(innerX, viewY + rY, colW, 18, (class_2561)class_2561.method_43470("Слова: " + this.getEmphasisStyleName()), b -> {
+            this.cycleEmphasisStyle();
+            this.triggerFeedback("Стиль слов: " + this.getEmphasisStyleName(), HudConfig.INSTANCE.subtitlesEmphasisColor);
+            this.buildCleanWidgets();
+        });
+        this.addCleanScroll(btnEmpStyle, rY, "Стиль слов", "Линия, жирный шрифт, свечение или увеличение", null);
+
+        ModernButtonWidget btnDropStyle = new ModernButtonWidget(col2X, viewY + rY, col2W, 18, (class_2561)class_2561.method_43470("Дроп: " + this.getDropStyleName()), b -> {
+            this.cycleDropStyle();
+            this.triggerFeedback("Эффект дропа: " + this.getDropStyleName(), HudConfig.INSTANCE.subtitlesDropColor);
+            this.buildCleanWidgets();
+        });
+        this.addCleanScroll(btnDropStyle, rY, "Эффект дропа", "Удар и тряска, цветное свечение или глитч-дроп", null);
+
+        rY += 21;
+        int dropTestBtnW = 72;
+        int dropSensW = innerW - dropTestBtnW - 5;
+        double dropSensNorm = ((double)HudConfig.INSTANCE.subtitlesDropSensitivity - 0.10) / 0.90;
+        ModernSliderWidget sDropSens = new ModernSliderWidget(innerX, viewY + rY, dropSensW, 20, "Чувств. дропа: ", Math.max(0.0, Math.min(1.0, dropSensNorm)), val -> String.format(Locale.ROOT, "%d%%", (int)Math.round((0.10 + val * 0.90) * 100.0)), val -> {
+            HudConfig.INSTANCE.subtitlesDropSensitivity = (float)(0.10 + val * 0.90);
+        }).setOnRelease(HudConfig::save);
+        this.addCleanScroll(sDropSens, rY, "Чувствительность дропа", "Порог срабатывания по суббасу", null);
+
+        ModernButtonWidget btnTestDrop = new ModernButtonWidget(innerX + dropSensW + 5, viewY + rY, dropTestBtnW, 20, (class_2561)class_2561.method_43470("Тест дропа"), b -> {
+            AudioDropDetector.INSTANCE.triggerTestDrop(2400L);
+            if (YandexMusicHudMod.INSTANCE != null && YandexMusicHudMod.INSTANCE.getLyricsManager() != null && YandexMusicHudMod.INSTANCE.getLyricsManager().getActiveBubbles().isEmpty()) {
+                YandexMusicHudMod.INSTANCE.getLyricsManager().spawnTestBubble();
+            }
+            this.triggerFeedback("Тест дропа запущен", HudConfig.INSTANCE.subtitlesDropColor);
+        });
+        this.addCleanScroll(btnTestDrop, rY, "Тест дропа", "Имитирует бас-дроп на 2.4 секунды", null);
+
+        rY += 20;
+        cardH = (rY - c0) + 6;
+        String empDropMeta = HudConfig.INSTANCE.subtitlesEmphasisEnabled && HudConfig.INSTANCE.subtitlesDropReactionEnabled
+            ? "Слова + Дроп"
+            : (HudConfig.INSTANCE.subtitlesEmphasisEnabled ? "Слова" : (HudConfig.INSTANCE.subtitlesDropReactionEnabled ? "Дроп" : "Выкл."));
+        this.cleanCards.add(new CleanCard(c0, cardH, "Акценты и дроп", empDropMeta));
+        ry = c0 + cardH + 6;
+
+        c0 = ry;
+        rY = c0 + 18;
         boolean is3DWorld = "WORLD_3D".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesMode);
         if (is3DWorld) {
             String sprintLabel = !HudConfig.INSTANCE.sprintWordsEnabled ? "Откл." : (HudConfig.INSTANCE.sprintWordsChunkSize == 1 ? "1 сл." : "2 сл.");
@@ -2061,7 +2137,7 @@ extends class_437 {
     }
 
     private int buildCleanTab2(int ry, int viewY, int innerX, int innerW) {
-        String[] targetNames = new String[]{"Окно", "Фон HUD", "Полоса", "Текст", "Фон текста", "Караоке"};
+        String[] targetNames = new String[]{"Окно", "Фон HUD", "Полоса", "Текст", "Фон текста", "Караоке", "Важные слова", "Цвет дропа"};
         int c0 = ry;
         int rY = c0 + 18;
         int gap = 4;
@@ -2083,7 +2159,24 @@ extends class_437 {
             btnTarget.setPrimary(this.paletteTarget == tIdx);
             this.addCleanScroll(btnTarget, byRel, null, null, null);
         }
-        rY += 21 + 18;
+        int c2W = (innerW - gap) / 2;
+        for (int i = 6; i < 8; ++i) {
+            final int tIdx = i;
+            int col = i - 6;
+            int bx = innerX + col * (c2W + gap);
+            int byRel = rY + 42;
+            int bw = col == 1 ? (innerW - (c2W + gap)) : c2W;
+            ModernButtonWidget btnTarget = new ModernButtonWidget(bx, viewY + byRel, bw, 18, (class_2561)class_2561.method_43470(targetNames[i]), b -> {
+                this.paletteTarget = tIdx;
+                if (this.paletteColorWheel != null) {
+                    this.paletteColorWheel.setColorFromRgb(this.getCurrentTargetColor());
+                }
+                this.buildCleanWidgets();
+            });
+            btnTarget.setPrimary(this.paletteTarget == tIdx);
+            this.addCleanScroll(btnTarget, byRel, null, null, null);
+        }
+        rY += 42 + 18;
         int cardH = (rY - c0) + 6;
         this.cleanCards.add(new CleanCard(c0, cardH, "Элемент", ""));
         ry = c0 + cardH + 6;
@@ -2149,6 +2242,8 @@ extends class_437 {
                 case 3 -> HudConfig.INSTANCE.subtitlesColor = -1;
                 case 4 -> HudConfig.INSTANCE.subtitlesBgColor = 0x11111E;
                 case 5 -> HudConfig.INSTANCE.subtitlesActiveColor = -10496;
+                case 6 -> HudConfig.INSTANCE.subtitlesEmphasisColor = 0x38BDF8;
+                case 7 -> HudConfig.INSTANCE.subtitlesDropColor = 0xFF2E63;
             }
             if (this.paletteColorWheel != null) {
                 this.paletteColorWheel.setColorFromRgb(this.getCurrentTargetColor());
@@ -2641,6 +2736,58 @@ extends class_437 {
             case "BLUR_FOCUS" -> "Размытие";
             default -> "Караоке";
         };
+    }
+
+    private String getEmphasisStyleName() {
+        String s = HudConfig.INSTANCE.subtitlesEmphasisStyle;
+        if (s == null) {
+            return "Линия + жирный";
+        }
+        return switch (s.toUpperCase(Locale.ROOT)) {
+            case "UNDERLINE" -> "Подчёркивание";
+            case "BOLD_GLOW" -> "Жирный + свет";
+            case "SCALE_POP" -> "Крупнее";
+            default -> "Линия + жирный";
+        };
+    }
+
+    private void cycleEmphasisStyle() {
+        String s = HudConfig.INSTANCE.subtitlesEmphasisStyle;
+        if (s == null) {
+            s = "UNDERLINE_BOLD";
+        }
+        HudConfig.INSTANCE.subtitlesEmphasisStyle = switch (s.toUpperCase(Locale.ROOT)) {
+            case "UNDERLINE_BOLD" -> "UNDERLINE";
+            case "UNDERLINE" -> "BOLD_GLOW";
+            case "BOLD_GLOW" -> "SCALE_POP";
+            default -> "UNDERLINE_BOLD";
+        };
+        HudConfig.save();
+    }
+
+    private String getDropStyleName() {
+        String s = HudConfig.INSTANCE.subtitlesDropStyle;
+        if (s == null) {
+            return "Удар + тряска";
+        }
+        return switch (s.toUpperCase(Locale.ROOT)) {
+            case "COLOR_GLOW" -> "Цвет + линия";
+            case "GLITCH_IMPACT" -> "Глитч-дроп";
+            default -> "Удар + тряска";
+        };
+    }
+
+    private void cycleDropStyle() {
+        String s = HudConfig.INSTANCE.subtitlesDropStyle;
+        if (s == null) {
+            s = "PULSE_SHAKE";
+        }
+        HudConfig.INSTANCE.subtitlesDropStyle = switch (s.toUpperCase(Locale.ROOT)) {
+            case "PULSE_SHAKE" -> "COLOR_GLOW";
+            case "COLOR_GLOW" -> "GLITCH_IMPACT";
+            default -> "PULSE_SHAKE";
+        };
+        HudConfig.save();
     }
 
     private void cycleAnimationMode() {
@@ -3317,7 +3464,7 @@ extends class_437 {
                 context.method_51433(this.field_22793, headerTitle, curPanelX + 10, curPanelY + 7, -1, true);
                 if (this.currentTab == 2 && this.paletteColorWheel != null) {
                     this.paletteColorWheel.render(context, mouseX, mouseY);
-                    this.renderColorPreviewCard(context, curPanelX + 8 + 68 + 12, curPanelY + 22 + 24, this.panelWidth - 16 - 68 - 14, 22, this.getCurrentTargetColor());
+                    this.renderColorPreviewCard(context, curPanelX + 8 + 68 + 12, curPanelY + 22 + 40, this.panelWidth - 16 - 68 - 14, 22, this.getCurrentTargetColor());
                 }
                 if (this.currentTab == 3) {
                     this.renderSessionStatsCard(context, curPanelX + 8, curPanelY + 24, 100, this.panelHeight - 32, isPlaying, nowMs);
@@ -3362,7 +3509,7 @@ extends class_437 {
             context.method_25294(indX + 6, tabY + tabH - 2, indX + indW - 6, tabY + tabH - 1, 0xFF38BDF8);
             if (this.currentTab == 2 && this.paletteColorWheel != null) {
                 this.paletteColorWheel.render(context, mouseX, mouseY);
-                this.renderColorPreviewCard(context, curPanelX + 10 + 80 + 12, curPanelY + 46 + 24, this.panelWidth - 20 - 80 - 14, 22, this.getCurrentTargetColor());
+                this.renderColorPreviewCard(context, curPanelX + 10 + 80 + 12, curPanelY + 46 + 40, this.panelWidth - 20 - 80 - 14, 22, this.getCurrentTargetColor());
             }
             if (this.currentTab == 3) {
                 this.renderSessionStatsCard(context, curPanelX + 10, curPanelY + 46, 120, this.panelHeight - 56, isPlaying, nowMs);

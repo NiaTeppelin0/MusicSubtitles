@@ -1,5 +1,6 @@
 package com.example.yandexmusichud.local;
 
+import com.example.yandexmusichud.audio.AudioDropDetector;
 import com.example.yandexmusichud.config.HudConfig;
 import com.example.yandexmusichud.ducking.SmartDuckingManager;
 import com.example.yandexmusichud.network.TrackState;
@@ -828,7 +829,11 @@ public class LocalMusicPlayer {
                     }
                     int validBytes = (read / frameSize) * frameSize;
                     if (validBytes > 0) {
-                        applySoftwareVolumeLe16(buffer, validBytes, this.getEffectiveVolume());
+                        float effVol = this.getEffectiveVolume();
+                        if (effVol > 0.01f && HudConfig.INSTANCE != null && HudConfig.INSTANCE.subtitlesEnabled && HudConfig.INSTANCE.subtitlesDropReactionEnabled) {
+                            AudioDropDetector.INSTANCE.feedPcmLe16Bytes(buffer, validBytes, sr, pcmFmt.getChannels());
+                        }
+                        applySoftwareVolumeLe16(buffer, validBytes, effVol);
                         line.write(buffer, 0, validBytes);
                     }
                 }
@@ -930,7 +935,11 @@ public class LocalMusicPlayer {
                     break;
                 }
                 int totalShorts = samples * channels;
-                int outLen = VolumeAudioDevice.encodeShortsToLe16Pcm(pcmBuffer, 0, totalShorts, this.getEffectiveVolume(), byteBuffer);
+                float effVol = this.getEffectiveVolume();
+                if (effVol > 0.01f && HudConfig.INSTANCE != null && HudConfig.INSTANCE.subtitlesEnabled && HudConfig.INSTANCE.subtitlesDropReactionEnabled) {
+                    AudioDropDetector.INSTANCE.feedPcm16(pcmBuffer, 0, totalShorts, sampleRate, channels);
+                }
+                int outLen = VolumeAudioDevice.encodeShortsToLe16Pcm(pcmBuffer, 0, totalShorts, effVol, byteBuffer);
                 if (outLen > 0) {
                     line.write(byteBuffer, 0, outLen);
                 }
