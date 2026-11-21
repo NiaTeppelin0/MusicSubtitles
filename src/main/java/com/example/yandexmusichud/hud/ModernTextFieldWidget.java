@@ -25,6 +25,18 @@ public class ModernTextFieldWidget extends class_342 {
         this.placeholder = placeholder != null ? placeholder.getString() : "";
     }
 
+    public static int computeTextX(int x) {
+        return x + 4;
+    }
+
+    public static int computeTextY(int y, int height) {
+        return y + Math.max(0, (height - 8) / 2);
+    }
+
+    public static int computeInnerWidth(int width) {
+        return Math.max(8, width - 8);
+    }
+
     @Override
     public boolean method_1851() {
         return false;
@@ -32,7 +44,7 @@ public class ModernTextFieldWidget extends class_342 {
 
     @Override
     public int method_1859() {
-        return Math.max(8, this.method_25368() - 12);
+        return ModernTextFieldWidget.computeInnerWidth(this.method_25368());
     }
 
     @Override
@@ -51,6 +63,9 @@ public class ModernTextFieldWidget extends class_342 {
         int y = this.method_46427();
         int w = this.method_25368();
         int h = this.method_25364();
+        int textX = ModernTextFieldWidget.computeTextX(x);
+        int textY = ModernTextFieldWidget.computeTextY(y, h);
+        int innerW = ModernTextFieldWidget.computeInnerWidth(w);
 
         if (HudConfig.INSTANCE != null && HudConfig.INSTANCE.cleanSettingsUi) {
             int cleanBg = focused ? 0xFA121928 : (hovered ? 0xF6101622 : 0xF20C111B);
@@ -58,17 +73,12 @@ public class ModernTextFieldWidget extends class_342 {
             int cleanBorder = focused ? 0xCC38BDF8 : (hovered ? 0x6694A3B8 : 0x3894A3B8);
             MusicHudRenderer.renderRoundedBorder(context, x, y, w, h, 5, cleanBorder, cleanBorder);
 
-            int padX = 7;
-            int padY = Math.max(0, (h - 8) / 2);
-            context.method_51448().pushMatrix();
-            context.method_51448().translate((float)padX, (float)padY);
             super.method_48579(context, mouseX, mouseY, delta);
-            context.method_51448().popMatrix();
 
             if (!this.placeholder.isEmpty() && this.method_1882().isEmpty() && !focused) {
                 class_327 tr = net.minecraft.class_310.method_1551().field_1772;
-                String clipPlaceholder = tr.method_1727(this.placeholder) > w - 14 ? tr.method_27523(this.placeholder, Math.max(8, w - 14)) : this.placeholder;
-                context.method_51433(tr, clipPlaceholder, x + padX, y + padY, 0xFF64748B, false);
+                String clipPlaceholder = tr.method_1727(this.placeholder) > innerW ? tr.method_27523(this.placeholder, innerW) : this.placeholder;
+                context.method_51433(tr, clipPlaceholder, textX, textY, 0xFF64748B, false);
             }
             return;
         }
@@ -96,20 +106,15 @@ public class ModernTextFieldWidget extends class_342 {
             int barH = Math.max(4, Math.round((float)(h - 6) * (0.4f + 0.6f * this.focusProgress)));
             int barY = y + (h - barH) / 2;
             int barAlpha = Math.min(255, (int)(this.focusProgress * 235.0f));
-            MusicHudRenderer.renderRoundedRect(context, x + 2, barY, 2, barH, 1, barAlpha << 24 | 0x38BDF8);
+            MusicHudRenderer.renderRoundedRect(context, x + 1, barY, 2, barH, 1, barAlpha << 24 | 0x38BDF8);
         }
 
-        int padX = 6;
-        int padY = Math.max(0, (h - 8) / 2);
-        context.method_51448().pushMatrix();
-        context.method_51448().translate((float)padX, (float)padY);
         super.method_48579(context, mouseX, mouseY, delta);
-        context.method_51448().popMatrix();
 
         if (!this.placeholder.isEmpty() && this.method_1882().isEmpty() && !focused) {
             class_327 tr = net.minecraft.class_310.method_1551().field_1772;
-            String clipPlaceholder = tr.method_1727(this.placeholder) > w - 12 ? tr.method_27523(this.placeholder, Math.max(8, w - 12)) : this.placeholder;
-            context.method_51433(tr, clipPlaceholder, x + padX, y + padY, 0x7794A3B8, false);
+            String clipPlaceholder = tr.method_1727(this.placeholder) > innerW ? tr.method_27523(this.placeholder, innerW) : this.placeholder;
+            context.method_51433(tr, clipPlaceholder, textX, textY, 0x7794A3B8, false);
         }
     }
 }
