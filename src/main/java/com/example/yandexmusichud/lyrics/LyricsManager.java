@@ -154,6 +154,16 @@ public class LyricsManager {
     private static final Pattern FEAT_SUFFIX_PATTERN = Pattern.compile("(?i)\\s*(?:feat\\.?|ft\\.?|featuring)\\s+.*$");
     private static final Pattern ARTIST_SEP_PATTERN = Pattern.compile("(?i)\\s*(?:,|&|x|\\+)\\s*");
 
+    public int resolveEffectiveTrackOffset(TrackState state) {
+        if (state == null || !state.isActive()) {
+            return 0;
+        }
+        if (com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.hasSyncedTrack()) {
+            return com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getSyncedLyricsOffsetMs();
+        }
+        return HudConfig.INSTANCE.getTrackSyncOffset(state.artist(), state.title());
+    }
+
     private void clearBubbleAndLiveWordState() {
         this.liveWordQueue.clear();
         this.nextLiveWordReleaseAtMs = 0L;
@@ -577,7 +587,7 @@ public class LyricsManager {
             }
         }
         long rawPosMs = state.getInterpolatedPositionMs();
-        int trackOffset = HudConfig.INSTANCE.getTrackSyncOffset(state.artist(), state.title());
+        int trackOffset = this.resolveEffectiveTrackOffset(state);
         long currentPosMs = Math.max(0L, rawPosMs + (long)HudConfig.INSTANCE.subtitlesOffsetMs + (long)trackOffset + (long)this.getLiveAcousticOffsetMs() + PERCEPTUAL_LEAD_MS);
         this.activeBubbles.removeIf(b -> b.isExpired(currentPosMs, now));
         if (!state.isPlaying()) {
@@ -1924,7 +1934,7 @@ public class LyricsManager {
                 double trackWindowMs = (double)maxLagMs * (double)speed;
                 double winStart = tauStartMs - trackWindowMs;
                 double winEnd = tauStartMs + (double)captureDurMs * (double)speed + trackWindowMs;
-                int trackOffset = HudConfig.INSTANCE.getTrackSyncOffset(state.artist(), state.title());
+                int trackOffset = this.resolveEffectiveTrackOffset(state);
                 double effShift = (double)HudConfig.INSTANCE.subtitlesOffsetMs + (double)trackOffset + this.smoothAcousticOffset + (double)PERCEPTUAL_LEAD_MS;
                 List<Double> evList = new ArrayList<Double>();
                 List<Double> wtList = new ArrayList<Double>();

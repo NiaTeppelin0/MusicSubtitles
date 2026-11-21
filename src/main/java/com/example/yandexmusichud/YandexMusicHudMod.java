@@ -41,9 +41,12 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.class_1109;
 import net.minecraft.class_1113;
@@ -102,6 +105,14 @@ implements ClientModInitializer {
         this.lyricsRenderer.register();
         MusicControlKeybinds.register();
         com.example.yandexmusichud.compat.VoiceChatCompat.init();
+        PayloadTypeRegistry.playC2S().register(com.example.yandexmusichud.network.MusicSyncPayload.TYPE, com.example.yandexmusichud.network.MusicSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(com.example.yandexmusichud.network.MusicSyncPayload.TYPE, com.example.yandexmusichud.network.MusicSyncPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(com.example.yandexmusichud.network.MusicSyncPayload.TYPE, (payload, context) -> {
+            byte[] bytes = payload.data();
+            context.client().execute(() -> com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.handleIncomingPluginPayload(bytes));
+        });
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.onServerJoined(client));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.onServerDisconnected());
         com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.init();
         com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().init();
         this.captionServer = new LiveCaptionServer(this.lyricsManager);
@@ -387,30 +398,97 @@ implements ClientModInitializer {
                 ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §cВы покинули комнату."));
                 return 1;
             }));
+            syncRoot.then(ClientCommandManager.literal("rooms").executes(ctx -> {
+                FabricClientCommandSource src = (FabricClientCommandSource)ctx.getSource();
+                com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.requestServerRooms();
+                var rooms = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getPublicRooms();
+                if (rooms.isEmpty()) {
+                    src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §7Запрошен список комнат текущего сервера..."));
+                } else {
+                    StringBuilder sb = new StringBuilder("§b♫ [Music Sync] §fКомнаты на сервере:");
+                    for (var pr : rooms) {
+                        sb.append("\n §e").append(pr.code())
+                                .append(pr.isRadio() ? " §6[РАДИО]" : (pr.hasPassword() ? " §6[Пароль]" : ""))
+                                .append(" §8- §f").append(pr.hostName())
+                                .append(" §7(").append(pr.membersCount()).append(" чел.)");
+                        if (!pr.trackTitle().isEmpty()) {
+                            sb.append(" §8| §b").append(pr.trackArtist()).append(" - ").append(pr.trackTitle());
+                        }
+                    }
+                    src.sendFeedback((class_2561)class_2561.method_43470(sb.toString()));
+                }
+                return 1;
+            }));
+            syncRoot.then(ClientCommandManager.literal("resync").executes(ctx -> {
+                FabricClientCommandSource src = (FabricClientCommandSource)ctx.getSource();
+                com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.requestResync();
+                var st = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getSyncedTrack();
+                if (st != null && st.isActive()) {
+                    com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().syncToTrack(st);
+                }
+                src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §aЗапрошена мгновенная пересинхронизация с сервером."));
+                return 1;
+            }));
+            syncRoot.then(ClientCommandManager.literal("radio").executes(ctx -> {
+                FabricClientCommandSource src = (FabricClientCommandSource)ctx.getSource();
+                if (!com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.isPluginAvailable()) {
+                    src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §cСерверное радио доступно на серверах с плагином MusicSyncPlugin."));
+                    return 0;
+                }
+                com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.createRoom("", true);
+                src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §eЗапуск серверного радио RADIO..."));
+                return 1;
+            }));
+            syncRoot.then(ClientCommandManager.literal("transfer").then(ClientCommandManager.argument("target", (ArgumentType)StringArgumentType.word()).executes(ctx -> {
+                String target = StringArgumentType.getString((CommandContext)ctx, "target");
+                com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.transferHost(target);
+                ((FabricClientCommandSource)ctx.getSource()).sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §eПередача прав организатора: " + target));
+                return 1;
+            })));
+            syncRoot.then(ClientCommandManager.literal("proximity").then(ClientCommandManager.argument("mode", (ArgumentType)StringArgumentType.word()).suggests((ctx, builder) -> class_2172.method_9265(List.of("listen", "broadcast", "both", "off"), (SuggestionsBuilder)builder)).executes(ctx -> {
+                FabricClientCommandSource src = (FabricClientCommandSource)ctx.getSource();
+                String mode = StringArgumentType.getString((CommandContext)ctx, "mode").toLowerCase(Locale.ROOT);
+                boolean broadcast = "broadcast".equals(mode) || "both".equals(mode);
+                boolean listen = "listen".equals(mode) || "both".equals(mode);
+                if (!broadcast && !listen && !"off".equals(mode)) {
+                    src.sendFeedback((class_2561)class_2561.method_43470("§cИспользование: /musicsync proximity <listen|broadcast|both|off>"));
+                    return 0;
+                }
+                com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.setProximityMode(broadcast, listen);
+                src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §fРежим 3D прослушивания рядом: " + ("off".equals(mode) ? "§cВЫКЛ" : ("§a" + mode.toUpperCase(Locale.ROOT)))));
+                return 1;
+            })));
             syncRoot.then(ClientCommandManager.literal("status").executes(ctx -> {
                 FabricClientCommandSource src = (FabricClientCommandSource)ctx.getSource();
+                String transport = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getTransportDisplayName();
                 if (com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.isInRoom()) {
                     String r = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getCurrentRoom();
                     boolean host = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.isRoomHost();
                     String st = com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getSyncStatusText();
-                    src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §aКомната: §e" + r + (host ? " §6(Вы - хост)" : " §7(Слушатель)") + " §8| §fСтатус: " + st));
+                    src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §7[" + transport + "] §aКомната: §e" + r + (host ? " §6(Хост)" : " §7(Слушатель)") + " §8| §f" + st));
+                } else if (com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.isProximityListeningActive()) {
+                    String h = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getProximityHostName();
+                    float d = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getProximityDistanceBlocks();
+                    src.sendFeedback((class_2561)class_2561.method_43470(String.format(Locale.ROOT, "§b♫ [Music Sync] §aРядом с §b%s §7(%.1f м) | §f%s", h, d, com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getSyncStatusText())));
                 } else {
-                    src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §7Вы не в комнате. Используйте §e/musicsync create §7или §e/musicsync join <code>§7, либо §b/musicsync gui"));
+                    src.sendFeedback((class_2561)class_2561.method_43470("§b♫ [Music Sync] §7Транспорт: §b" + transport + " §8| §7Не в комнате. Введите §e/musicsync gui"));
                 }
                 return 1;
             }));
             syncRoot.then(ClientCommandManager.literal("diag").executes(ctx -> {
                 FabricClientCommandSource src = (FabricClientCommandSource)ctx.getSource();
+                var mgr = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE;
+                var clk = mgr.getClockEstimator();
                 src.sendFeedback((class_2561)class_2561.method_43470("§b✦ [Music Sync Диагностика] -------------------"));
-                boolean inRoom = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.isInRoom();
-                String r = inRoom ? com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getCurrentRoom() : "Нет";
-                boolean host = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.isRoomHost();
-                src.sendFeedback((class_2561)class_2561.method_43470("§7Комната: §e" + r + " §8(Роль: " + (host ? "§6Хост" : "§bСлушатель") + "§8)"));
+                boolean inRoom = mgr.isInRoom();
+                String r = inRoom ? mgr.getCurrentRoom() : "Нет";
+                boolean host = mgr.isRoomHost();
+                src.sendFeedback((class_2561)class_2561.method_43470("§7Транспорт: §b" + mgr.getTransportDisplayName() + " §8| §7Комната: §e" + r + " §8(" + (host ? "§6Хост" : "§bСлушатель") + "§8)"));
                 src.sendFeedback((class_2561)class_2561.method_43470("§7Статус: " + com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getSyncStatusText()));
                 src.sendFeedback((class_2561)class_2561.method_43470("§7Источник звука: §f" + com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getStreamSourceInfo()));
-                src.sendFeedback((class_2561)class_2561.method_43470("§7Дрифт (рассинхрон): §e" + com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getLastCalculatedDriftMs() + " мс"));
-                src.sendFeedback((class_2561)class_2561.method_43470("§7Relay Ping: §a" + com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getRelayPingMs() + " мс"));
-                src.sendFeedback((class_2561)class_2561.method_43470("§7Участников в комнате: §f" + com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getRoomMembers().size()));
+                src.sendFeedback((class_2561)class_2561.method_43470(String.format(Locale.ROOT, "§7Дрифт: §e%d мс §8| §7PLL: §b%.4fx", com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getLastCalculatedDriftMs(), com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getPlaybackRate())));
+                src.sendFeedback((class_2561)class_2561.method_43470("§7Ping / Джиттер / NTP смещение: §a" + mgr.getRelayPingMs() + " мс §8/ §e" + clk.getJitterMs() + " мс §8/ §f" + clk.getClockOffsetMs() + " мс"));
+                src.sendFeedback((class_2561)class_2561.method_43470("§7Участников в комнате: §f" + mgr.getRoomMembers().size() + (mgr.isServerProximityEnabled() ? (" §8| §73D звук рядом: " + (mgr.isProximityListeningActive() ? "§a" + mgr.getProximityHostName() : "§7Ожидание")) : "")));
                 src.sendFeedback((class_2561)class_2561.method_43470("§b✦ ------------------------------------------"));
                 return 1;
             }));

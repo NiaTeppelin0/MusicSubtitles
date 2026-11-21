@@ -58,7 +58,11 @@ public class LocalMusicPlayer {
     private long lastMissingScanTime = 0L;
     private int consecutivePlaybackErrors = 0;
     private boolean initialized = false;
-    private volatile long driftAdjustmentMs = 0L;
+    private final PcmDriftResampler streamResampler = new PcmDriftResampler();
+    private final int[] streamOutLenHolder = new int[1];
+    private volatile int activeStreamSampleRate = 44100;
+    private volatile int activeStreamChannels = 2;
+    private long lastPllUpdateMs = 0L;
     private volatile long lastCalculatedDriftMs = 0L;
     private volatile long lastSyncTimestamp = 0L;
     private volatile String lastSyncStatusText = "ОЖИДАНИЕ";
@@ -72,6 +76,24 @@ public class LocalMusicPlayer {
 
     public long getLastCalculatedDriftMs() {
         return this.lastCalculatedDriftMs;
+    }
+
+    public double getPlaybackRate() {
+        VolumeAudioDevice dev = this.currentAudioDevice;
+        if (dev != null) {
+            return dev.getPlaybackRate();
+        }
+        if (this.currentLine != null) {
+            return this.streamResampler.getCurrentRate();
+        }
+        return 1.0;
+    }
+
+    public void applyLiveVolume() {
+        VolumeAudioDevice dev = this.currentAudioDevice;
+        if (dev != null) {
+            dev.setVolume(this.getEffectiveVolume());
+        }
     }
 
     public long getLastSyncTimestamp() {
@@ -161,7 +183,8 @@ public class LocalMusicPlayer {
 
     public float getEffectiveVolume() {
         float vcMult = com.example.yandexmusichud.compat.VoiceChatCompat.getCategoryVolumeMultiplier();
-        return Math.max(0.0f, Math.min(1.0f, this.volume * vcMult * SmartDuckingManager.INSTANCE.getCurrentDuckingFactor()));
+        float proxMult = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getProximityVolumeMultiplier();
+        return Math.max(0.0f, Math.min(1.0f, this.volume * vcMult * proxMult * SmartDuckingManager.INSTANCE.getCurrentDuckingFactor()));
     }
 
     public void setVolume(float vol) {
@@ -245,10 +268,7 @@ public class LocalMusicPlayer {
         long now = System.currentTimeMillis();
         this.lastSyncTimestamp = now;
 
-        long elapsed = state.updateTime() > 0 ? (now - state.updateTime()) : 0L;
-        int ping = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getRelayPingMs();
-        long transitEst = ping > 0 ? (ping / 2L) : 35L;
-        long targetPos = state.positionMs() + (shouldPlay ? (elapsed + transitEst) : 0L);
+        long targetPos = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.computeSyncedTargetPosMs(state);
 
         LocalMusicTrack cur = this.getCurrentTrack();
         boolean sameTrack = cur != null && this.matchesTrack(cur, targetTitle, targetArtist);
@@ -263,23 +283,43 @@ public class LocalMusicPlayer {
             long drift = curPos - targetPos;
             this.lastCalculatedDriftMs = drift;
 
-            if (Math.abs(drift) <= 45L) {
-                this.lastSyncStatusText = "ИДЕАЛЬНО (±" + Math.abs(drift) + " мс)";
-                this.lastSyncStatusColor = 0xFF00F5D4;
-                this.driftAdjustmentMs = 0L;
-            } else if (Math.abs(drift) <= 250L) {
-                this.lastSyncStatusText = "ПОДСТРОЙКА (" + (drift > 0 ? "+" : "") + drift + " мс)";
-                this.lastSyncStatusColor = 0xFFFFAA00;
-                this.driftAdjustmentMs = drift;
-            } else if (Math.abs(drift) <= 1500L) {
-                this.lastSyncStatusText = "СИНХРОНИЗАЦИЯ (" + (drift > 0 ? "+" : "") + drift + " мс)";
-                this.lastSyncStatusColor = 0xFFFF7744;
-                this.driftAdjustmentMs = drift;
-            } else {
-                this.lastSyncStatusText = "ВЫРАВНИВАНИЕ (" + (drift > 0 ? "+" : "") + drift + " мс)";
-                this.lastSyncStatusColor = 0xFFFF4444;
+            double dtSec = this.lastPllUpdateMs > 0L ? Math.max(0.05, Math.min(1.0, (double)(now - this.lastPllUpdateMs) / 1000.0)) : 0.25;
+            this.lastPllUpdateMs = now;
+
+            long absDrift = Math.abs(drift);
+            if (!shouldPlay) {
+                if (this.currentAudioDevice != null) {
+                    this.currentAudioDevice.updatePllRate(0.0, dtSec);
+                } else {
+                    this.streamResampler.resetRate();
+                }
+                this.lastSyncStatusText = "ПАУЗА (±" + absDrift + " мс)";
+                this.lastSyncStatusColor = 0xFFAAAAAA;
+            } else if (absDrift > 750L) {
+                this.lastSyncStatusText = "ПЕРЕМОТКА (" + (drift > 0 ? "+" : "") + drift + " мс)";
+                this.lastSyncStatusColor = 0xFFFF5555;
                 this.seekTo(targetPos);
-                this.driftAdjustmentMs = 0L;
+                if (this.currentAudioDevice != null) {
+                    this.currentAudioDevice.resetResampler();
+                } else {
+                    this.streamResampler.resetRate();
+                }
+            } else {
+                if (this.currentAudioDevice != null) {
+                    this.currentAudioDevice.updatePllRate((double)drift, dtSec);
+                } else if (this.currentLine != null) {
+                    this.streamResampler.updateTargetRate((double)drift, dtSec);
+                }
+                if (absDrift <= 10L) {
+                    this.lastSyncStatusText = "ИДЕАЛЬНО (±" + absDrift + " мс)";
+                    this.lastSyncStatusColor = 0xFF00F5D4;
+                } else if (absDrift <= 120L) {
+                    this.lastSyncStatusText = "МИКРО-ПОДСТРОЙКА (" + (drift > 0 ? "+" : "") + drift + " мс)";
+                    this.lastSyncStatusColor = 0xFF38BDF8;
+                } else {
+                    this.lastSyncStatusText = "ВЫРАВНИВАНИЕ (" + (drift > 0 ? "+" : "") + drift + " мс)";
+                    this.lastSyncStatusColor = 0xFFFFAA00;
+                }
             }
             return;
         }
@@ -287,6 +327,7 @@ public class LocalMusicPlayer {
         LocalMusicTrack found = this.findMatchingTrack(targetTitle, targetArtist);
         if (found != null) {
             this.lastSyncedMissingKey = "";
+            this.lastPllUpdateMs = now;
             this.playTrack(found, targetPos);
             if (!shouldPlay) {
                 this.pause();
@@ -418,7 +459,8 @@ public class LocalMusicPlayer {
         this.currentPositionOffsetMs = 0L;
         this.pausedPositionMs = 0L;
         this.lastReportedTrack = null;
-        this.driftAdjustmentMs = 0L;
+        this.streamResampler.resetRate();
+        this.lastPllUpdateMs = 0L;
         this.lastCalculatedDriftMs = 0L;
         this.lastSyncTimestamp = 0L;
         this.lastSyncedMissingKey = "";
@@ -474,11 +516,16 @@ public class LocalMusicPlayer {
         }
         VolumeAudioDevice dev = this.currentAudioDevice;
         if (dev != null) {
-            return this.currentPositionOffsetMs + (long)dev.getPosition();
+            return dev.getAcousticPositionMs(this.currentPositionOffsetMs);
         }
         SourceDataLine line = this.currentLine;
         if (line != null) {
-            return this.currentPositionOffsetMs + (line.getMicrosecondPosition() / 1000L);
+            long hwFrames = 0L;
+            try {
+                hwFrames = Math.max(0L, line.getLongFramePosition());
+            } catch (Throwable ignored) {
+            }
+            return this.streamResampler.computeAcousticPositionMs(this.currentPositionOffsetMs, hwFrames, this.activeStreamSampleRate);
         }
         return this.currentPositionOffsetMs;
     }
@@ -632,25 +679,6 @@ public class LocalMusicPlayer {
                 if (output != null && sessionId == this.playbackSessionId && !this.shouldStop) {
                     device.setVolume(this.getEffectiveVolume());
                     device.write(output.getBuffer(), 0, output.getBufferLength());
-                    if (this.driftAdjustmentMs > 25L) {
-                        try {
-                            Thread.sleep(2);
-                            this.driftAdjustmentMs -= 2L;
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            bitstream.closeFrame();
-                            break;
-                        }
-                    } else if (this.driftAdjustmentMs < -25L) {
-                        Header skipH = bitstream.readFrame();
-                        if (skipH != null) {
-                            float fMs = skipH.ms_per_frame();
-                            long frameDur = Math.round(fMs > 0.0f ? fMs : 26.0f);
-                            this.currentPositionOffsetMs += frameDur;
-                            this.driftAdjustmentMs += frameDur;
-                            bitstream.closeFrame();
-                        }
-                    }
                 }
                 bitstream.closeFrame();
             }
@@ -690,15 +718,22 @@ public class LocalMusicPlayer {
                     false
             );
             try (AudioInputStream pcmAis = AudioSystem.getAudioInputStream(pcmFmt, rawAis)) {
+                int frameSize = Math.max(1, pcmFmt.getFrameSize());
+                int ch = Math.max(1, pcmFmt.getChannels());
+                int sr = Math.max(8000, Math.round(pcmFmt.getSampleRate()));
+                this.activeStreamChannels = ch;
+                this.activeStreamSampleRate = sr;
+                this.streamResampler.reset(ch);
                 DataLine.Info info = new DataLine.Info(SourceDataLine.class, pcmFmt);
                 line = (SourceDataLine)AudioSystem.getLine(info);
-                line.open(pcmFmt);
+                int targetFrames = Math.max(512, Math.round(pcmFmt.getFrameRate() * 0.09f));
+                int bufBytes = Math.max(8192, targetFrames * frameSize);
+                line.open(pcmFmt, bufBytes);
                 this.currentLine = line;
                 if (!this.isPaused) {
                     line.start();
                 }
 
-                int frameSize = Math.max(1, pcmFmt.getFrameSize());
                 double bytesPerMs = (pcmFmt.getFrameRate() * (double)frameSize) / 1000.0;
                 if (startOffsetMs > 0L) {
                     long framesToSkip = (long)((startOffsetMs / 1000.0) * pcmFmt.getFrameRate());
@@ -739,27 +774,10 @@ public class LocalMusicPlayer {
                     if (read == -1) {
                         break;
                     }
-                    applySoftwareVolume(buffer, read, this.getEffectiveVolume());
-                    line.write(buffer, 0, read);
-                    if (this.driftAdjustmentMs > 25L) {
-                        try {
-                            Thread.sleep(2);
-                            this.driftAdjustmentMs -= 2L;
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            break;
-                        }
-                    } else if (this.driftAdjustmentMs < -25L && bytesPerMs > 0.0) {
-                        int maxSkipBytes = Math.min(buffer.length, Math.max(frameSize, (int)(20.0 * bytesPerMs)));
-                        maxSkipBytes = (maxSkipBytes / frameSize) * frameSize;
-                        if (maxSkipBytes > 0) {
-                            int skipped = pcmAis.read(buffer, 0, maxSkipBytes);
-                            if (skipped > 0) {
-                                long skipMs = Math.max(1L, Math.round((double)skipped / bytesPerMs));
-                                this.currentPositionOffsetMs += skipMs;
-                                this.driftAdjustmentMs += skipMs;
-                            }
-                        }
+                    byte[] outBytes = this.streamResampler.resamplePcmLe16BytesDynamic(buffer, read, ch, this.getEffectiveVolume(), this.streamOutLenHolder);
+                    int outLen = this.streamOutLenHolder[0];
+                    if (outLen > 0) {
+                        line.write(outBytes, 0, outLen);
                     }
                 }
                 if (sessionId == this.playbackSessionId && this.isPlaying && !this.shouldStop) {
@@ -808,11 +826,16 @@ public class LocalMusicPlayer {
             STBVorbis.nstb_vorbis_get_info(dec, info.address());
             int channels = Math.max(1, info.channels());
             int sampleRate = Math.max(8000, info.sample_rate());
+            this.activeStreamChannels = channels;
+            this.activeStreamSampleRate = sampleRate;
+            this.streamResampler.reset(channels);
 
             AudioFormat pcmFmt = new AudioFormat((float)sampleRate, 16, channels, true, false);
             DataLine.Info lineInfo = new DataLine.Info(SourceDataLine.class, pcmFmt);
             line = (SourceDataLine)AudioSystem.getLine(lineInfo);
-            line.open(pcmFmt);
+            int targetFrames = Math.max(512, Math.round((float)sampleRate * 0.09f));
+            int bufBytes = Math.max(8192, targetFrames * channels * 2);
+            line.open(pcmFmt, bufBytes);
             this.currentLine = line;
             if (!this.isPaused) {
                 line.start();
@@ -837,8 +860,6 @@ public class LocalMusicPlayer {
             }
 
             short[] pcmBuffer = new short[2048 * channels];
-            short[] driftSkipBuffer = new short[Math.max(1, sampleRate / 50) * channels];
-            byte[] byteBuffer = new byte[pcmBuffer.length * 2];
 
             while (sessionId == this.playbackSessionId && this.isPlaying && !this.shouldStop && !Thread.currentThread().isInterrupted()) {
                 if (this.isPaused) {
@@ -855,33 +876,10 @@ public class LocalMusicPlayer {
                     break;
                 }
                 int totalShorts = samples * channels;
-                float vol = this.getEffectiveVolume();
-                for (int i = 0; i < totalShorts; i++) {
-                    int val = Math.round((float)pcmBuffer[i] * vol);
-                    if (val > 32767) {
-                        val = 32767;
-                    } else if (val < -32768) {
-                        val = -32768;
-                    }
-                    byteBuffer[i * 2] = (byte)(val & 0xFF);
-                    byteBuffer[i * 2 + 1] = (byte)((val >> 8) & 0xFF);
-                }
-                line.write(byteBuffer, 0, totalShorts * 2);
-                if (this.driftAdjustmentMs > 25L) {
-                    try {
-                        Thread.sleep(2);
-                        this.driftAdjustmentMs -= 2L;
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                } else if (this.driftAdjustmentMs < -25L) {
-                    int skipped = STBVorbis.stb_vorbis_get_samples_short_interleaved(dec, channels, driftSkipBuffer);
-                    if (skipped > 0) {
-                        long skipMs = Math.max(1L, Math.round((double)skipped * 1000.0 / (double)sampleRate));
-                        this.currentPositionOffsetMs += skipMs;
-                        this.driftAdjustmentMs += skipMs;
-                    }
+                byte[] outBytes = this.streamResampler.resampleShortsDynamic(pcmBuffer, 0, totalShorts, channels, this.getEffectiveVolume(), this.streamOutLenHolder);
+                int outLen = this.streamOutLenHolder[0];
+                if (outLen > 0) {
+                    line.write(outBytes, 0, outLen);
                 }
             }
             if (sessionId == this.playbackSessionId && this.isPlaying && !this.shouldStop) {
@@ -904,23 +902,6 @@ public class LocalMusicPlayer {
             if (sessionId == this.playbackSessionId) {
                 this.currentLine = null;
             }
-        }
-    }
-
-    private static void applySoftwareVolume(byte[] buf, int len, float vol) {
-        if (vol == 1.0f) {
-            return;
-        }
-        for (int i = 0; i < len - 1; i += 2) {
-            int sample = (short)((buf[i] & 0xFF) | ((buf[i + 1] & 0xFF) << 8));
-            int adjusted = Math.round((float)sample * vol);
-            if (adjusted > 32767) {
-                adjusted = 32767;
-            } else if (adjusted < -32768) {
-                adjusted = -32768;
-            }
-            buf[i] = (byte)(adjusted & 0xFF);
-            buf[i + 1] = (byte)((adjusted >> 8) & 0xFF);
         }
     }
 

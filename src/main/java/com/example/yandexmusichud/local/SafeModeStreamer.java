@@ -135,6 +135,7 @@ public class SafeModeStreamer {
                             coverBytes = Files.readAllBytes(coverFile);
                         } catch (Throwable ignored) {}
                     }
+                    com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.requestResync();
                     TrackState effectiveState = state;
                     TrackState latestSynced = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getSyncedTrack();
                     if (latestSynced != null && latestSynced.isActive()) {
@@ -143,7 +144,7 @@ public class SafeModeStreamer {
                             effectiveState = latestSynced;
                         }
                     }
-                    long startPosMs = effectiveState.getInterpolatedPositionMs();
+                    long startPosMs = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.computeSyncedTargetPosMs(effectiveState);
                     LocalMusicTrack track = new LocalMusicTrack(cachedFile, cachedFile.getFileName().toString(), title, artist, "Сеть", effectiveState.durationMs(), "MP3", null, coverBytes);
                     LocalMusicPlayer.getInstance().playTrack(track, startPosMs);
                     if (!effectiveState.isPlaying()) {

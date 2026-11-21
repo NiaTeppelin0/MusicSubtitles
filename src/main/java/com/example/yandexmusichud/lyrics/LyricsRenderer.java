@@ -328,6 +328,14 @@ public class LyricsRenderer {
         return new float[]{newVal, newVel};
     }
 
+    private long computeEffectivePosMs(TrackState state) {
+        if (state == null || !state.isActive()) {
+            return 0L;
+        }
+        int trackOffset = this.lyricsManager.resolveEffectiveTrackOffset(state);
+        return Math.max(0L, state.getInterpolatedPositionMs() + (long)HudConfig.INSTANCE.subtitlesOffsetMs + (long)trackOffset + this.lyricsManager.getLiveAcousticOffsetMs() + LyricsManager.PERCEPTUAL_LEAD_MS);
+    }
+
     private void render3D(WorldRenderContext context) {
         if (isIrisShadowPass()) {
             return;
@@ -355,8 +363,7 @@ public class LyricsRenderer {
         }
         float dt3D = this.last3DFollowTimeNs == 0L ? (1.0f / 60.0f) : Math.max(0.001f, Math.min(0.08f, (float)(currentNano - this.last3DFollowTimeNs) / 1.0E9f));
         this.last3DFollowTimeNs = currentNano;
-        int trackOffset = state.isActive() ? HudConfig.INSTANCE.getTrackSyncOffset(state.artist(), state.title()) : 0;
-        long currentPosMs = state.isActive() ? Math.max(0L, state.getInterpolatedPositionMs() + (long)HudConfig.INSTANCE.subtitlesOffsetMs + (long)trackOffset + this.lyricsManager.getLiveAcousticOffsetMs() + LyricsManager.PERCEPTUAL_LEAD_MS) : 0L;
+        long currentPosMs = this.computeEffectivePosMs(state);
         long now = System.currentTimeMillis();
         class_4587 matrices = context.matrices() != null ? context.matrices() : new class_4587();
         class_4597 consumers = context.consumers() != null ? context.consumers() : mc.method_22940().method_23000();
@@ -849,8 +856,7 @@ public class LyricsRenderer {
             this.mouseVelX *= (float)Math.pow(0.85, dt60);
             this.mouseVelY *= (float)Math.pow(0.85, dt60);
         }
-        int trackOffset = state.isActive() ? HudConfig.INSTANCE.getTrackSyncOffset(state.artist(), state.title()) : 0;
-        long currentPosMs = state.isActive() ? Math.max(0L, state.getInterpolatedPositionMs() + (long)HudConfig.INSTANCE.subtitlesOffsetMs + (long)trackOffset + this.lyricsManager.getLiveAcousticOffsetMs() + LyricsManager.PERCEPTUAL_LEAD_MS) : 0L;
+        long currentPosMs = this.computeEffectivePosMs(state);
         boolean isLmbDown = false;
         if (mc.method_22683() != null) {
             long handle = mc.method_22683().method_4490();
@@ -1484,8 +1490,7 @@ public class LyricsRenderer {
         class_310 mc = class_310.method_1551();
         if (mc == null) return false;
         TrackState state = this.client.getState();
-        int trackOffset = state.isActive() ? HudConfig.INSTANCE.getTrackSyncOffset(state.artist(), state.title()) : 0;
-        long currentPosMs = state.isActive() ? Math.max(0L, state.getInterpolatedPositionMs() + (long)HudConfig.INSTANCE.subtitlesOffsetMs + (long)trackOffset + this.lyricsManager.getLiveAcousticOffsetMs() + LyricsManager.PERCEPTUAL_LEAD_MS) : 0L;
+        long currentPosMs = this.computeEffectivePosMs(state);
         class_327 textRenderer = mc.field_1772;
         if (textRenderer == null) return false;
         int screenWidth = mc.method_22683().method_4486();

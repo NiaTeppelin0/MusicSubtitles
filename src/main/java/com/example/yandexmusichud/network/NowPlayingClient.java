@@ -95,7 +95,7 @@ public class NowPlayingClient {
             TrackState synced = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getSyncedTrack();
             if (synced != null && synced.isActive()) {
                 this.connected = true;
-                this.backoffMs = 500;
+                this.backoffMs = 100;
                 this.currentState.set(synced);
                 com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().syncToTrack(synced);
                 LocalMusicPlayer.getInstance().pollState(this.coverManager);
