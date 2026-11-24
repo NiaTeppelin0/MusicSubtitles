@@ -29,11 +29,17 @@ public class MusicSyncScreen extends class_437 {
     private final class_437 parent;
     private int selectedTab = 0;
     private boolean lastKnownInRoom = false;
+    private boolean lastKnownIsHost = false;
     private boolean lastKnownPluginState = false;
     private int lastKnownRoomsSignature = 0;
+    private int lastKnownMembersSignature = 0;
     private ModernTextFieldWidget roomInputField;
     private ModernTextFieldWidget createPasswordField;
     private ModernTextFieldWidget joinPasswordField;
+    private String draftCreatePwd = "";
+    private String draftRoomCode = "";
+    private String draftJoinPwd = "";
+    private int draftFocusField = 0;
     private final List<AmbientParticle> bgParticles = new ArrayList<>();
     private final Random random = new Random();
     private boolean particlesInit = false;
@@ -80,8 +86,38 @@ public class MusicSyncScreen extends class_437 {
         return hash;
     }
 
+    private int computeMembersSignature(List<PlayerBadgeManager.RoomMember> members) {
+        int hash = members != null ? members.size() : 0;
+        if (members != null) {
+            for (PlayerBadgeManager.RoomMember m : members) {
+                hash = 31 * hash + (m.uuid() != null ? m.uuid().hashCode() : 0);
+                hash = 31 * hash + (m.name() != null ? m.name().hashCode() : 0);
+                hash = 31 * hash + (m.isHost() ? 1 : 0);
+            }
+        }
+        return hash;
+    }
+
     @Override
     protected void method_25426() {
+        if (this.createPasswordField != null) {
+            this.draftCreatePwd = this.createPasswordField.method_1882();
+        }
+        if (this.roomInputField != null) {
+            this.draftRoomCode = this.roomInputField.method_1882();
+        }
+        if (this.joinPasswordField != null) {
+            this.draftJoinPwd = this.joinPasswordField.method_1882();
+        }
+        if (this.createPasswordField != null && this.createPasswordField.method_25370()) {
+            this.draftFocusField = 1;
+        } else if (this.roomInputField != null && this.roomInputField.method_25370()) {
+            this.draftFocusField = 2;
+        } else if (this.joinPasswordField != null && this.joinPasswordField.method_25370()) {
+            this.draftFocusField = 3;
+        } else {
+            this.draftFocusField = 0;
+        }
         this.method_37067();
         super.method_25426();
         if (!this.requestedRoomsOnOpen) {
@@ -89,8 +125,10 @@ public class MusicSyncScreen extends class_437 {
             PlayerBadgeManager.INSTANCE.requestServerRooms();
         }
         this.lastKnownInRoom = PlayerBadgeManager.INSTANCE.isInRoom();
+        this.lastKnownIsHost = PlayerBadgeManager.INSTANCE.isRoomHost();
         this.lastKnownPluginState = PlayerBadgeManager.INSTANCE.isPluginAvailable();
         this.lastKnownRoomsSignature = this.computeRoomsSignature(PlayerBadgeManager.INSTANCE.getPublicRooms());
+        this.lastKnownMembersSignature = this.computeMembersSignature(PlayerBadgeManager.INSTANCE.getRoomMembers());
 
         int w = this.field_22789;
         int h = this.field_22790;
@@ -134,6 +172,9 @@ public class MusicSyncScreen extends class_437 {
     private void initMembersTab(int cardX, int cardY, int cardW, int cardH) {
         boolean inRoom = PlayerBadgeManager.INSTANCE.isInRoom();
         if (inRoom) {
+            this.createPasswordField = null;
+            this.roomInputField = null;
+            this.joinPasswordField = null;
             String roomCode = PlayerBadgeManager.INSTANCE.getCurrentRoom();
             boolean isHost = PlayerBadgeManager.INSTANCE.isRoomHost();
             ModernButtonWidget copyBtn = new ModernButtonWidget(cardX + cardW - 162, cardY + 60, 72, 18, (class_2561)class_2561.method_43470("📋 Код"), btn -> {
@@ -214,11 +255,22 @@ public class MusicSyncScreen extends class_437 {
             this.createPasswordField = new ModernTextFieldWidget(this.field_22793, col1X + 10, col1Y + 46, colW - 20, 18, (class_2561)class_2561.method_43470("Пароль"));
             this.createPasswordField.method_1880(32);
             this.createPasswordField.setPlaceholder("Без пароля");
+            if (!this.draftCreatePwd.isEmpty()) {
+                this.createPasswordField.method_1852(this.draftCreatePwd);
+            }
+            this.createPasswordField.method_1863(val -> {
+                this.draftCreatePwd = val;
+            });
             this.method_37063(this.createPasswordField);
+            if (this.draftFocusField == 1) {
+                this.createPasswordField.method_25365(true);
+                this.method_25395(this.createPasswordField);
+            }
 
             ModernButtonWidget createBtn = new ModernButtonWidget(col1X + 10, col1Y + colH - 24, colW - 20, 18, (class_2561)class_2561.method_43470("Создать комнату"), btn -> {
                 this.playClickSound();
                 String pwd = (this.createPasswordField != null) ? this.createPasswordField.method_1882().trim() : null;
+                this.draftCreatePwd = "";
                 PlayerBadgeManager.INSTANCE.createRoom(pwd);
                 this.setFeedback("§eСоздание комнаты...", 0xFFFFAA00);
                 this.method_25426();
@@ -233,7 +285,17 @@ public class MusicSyncScreen extends class_437 {
             this.roomInputField = new ModernTextFieldWidget(this.field_22793, col2X + 10, col2Y + 46, codeW, 18, (class_2561)class_2561.method_43470("Код"));
             this.roomInputField.method_1880(5);
             this.roomInputField.setPlaceholder("КОД");
+            if (!this.draftRoomCode.isEmpty()) {
+                this.roomInputField.method_1852(this.draftRoomCode);
+            }
+            this.roomInputField.method_1863(val -> {
+                this.draftRoomCode = val;
+            });
             this.method_37063(this.roomInputField);
+            if (this.draftFocusField == 2) {
+                this.roomInputField.method_25365(true);
+                this.method_25395(this.roomInputField);
+            }
 
             ModernButtonWidget pasteBtn = new ModernButtonWidget(col2X + 10 + codeW + 4, col2Y + 46, 42, 18, (class_2561)class_2561.method_43470("Встав."), btn -> {
                 this.playClickSound();
@@ -251,7 +313,17 @@ public class MusicSyncScreen extends class_437 {
             this.joinPasswordField = new ModernTextFieldWidget(this.field_22793, col2X + 10, col2Y + 80, colW - 20, 18, (class_2561)class_2561.method_43470("Пароль"));
             this.joinPasswordField.method_1880(32);
             this.joinPasswordField.setPlaceholder("Пароль (если есть)");
+            if (!this.draftJoinPwd.isEmpty()) {
+                this.joinPasswordField.method_1852(this.draftJoinPwd);
+            }
+            this.joinPasswordField.method_1863(val -> {
+                this.draftJoinPwd = val;
+            });
             this.method_37063(this.joinPasswordField);
+            if (this.draftFocusField == 3) {
+                this.joinPasswordField.method_25365(true);
+                this.method_25395(this.joinPasswordField);
+            }
 
             ModernButtonWidget joinBtn = new ModernButtonWidget(col2X + 10, col2Y + colH - 24, colW - 20, 18, (class_2561)class_2561.method_43470("Подключиться"), btn -> {
                 this.playClickSound();
@@ -464,12 +536,16 @@ public class MusicSyncScreen extends class_437 {
         context.method_51433(f, badgeText, badgeX + 6, cardY + 13, badgeColor, false);
 
         boolean curInRoom = PlayerBadgeManager.INSTANCE.isInRoom();
+        boolean curIsHost = PlayerBadgeManager.INSTANCE.isRoomHost();
         boolean curPlugin = PlayerBadgeManager.INSTANCE.isPluginAvailable();
         int curRoomsSig = this.computeRoomsSignature(PlayerBadgeManager.INSTANCE.getPublicRooms());
-        if (curInRoom != this.lastKnownInRoom || curPlugin != this.lastKnownPluginState || (!curInRoom && curRoomsSig != this.lastKnownRoomsSignature)) {
+        int curMembersSig = this.computeMembersSignature(PlayerBadgeManager.INSTANCE.getRoomMembers());
+        if (curInRoom != this.lastKnownInRoom || curPlugin != this.lastKnownPluginState || (!curInRoom && curRoomsSig != this.lastKnownRoomsSignature) || (curInRoom && (curIsHost != this.lastKnownIsHost || curMembersSig != this.lastKnownMembersSignature))) {
             this.lastKnownInRoom = curInRoom;
+            this.lastKnownIsHost = curIsHost;
             this.lastKnownPluginState = curPlugin;
             this.lastKnownRoomsSignature = curRoomsSig;
+            this.lastKnownMembersSignature = curMembersSig;
             this.method_25426();
             return;
         }

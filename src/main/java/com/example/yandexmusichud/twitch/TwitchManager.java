@@ -69,6 +69,7 @@ public class TwitchManager {
     private volatile String lastAvatarUrl = "";
     private final AtomicBoolean isCheckingLive = new AtomicBoolean(false);
     private long lastStreamCommandTime = 0L;
+    private long lastLivePollTime = 0L;
     private volatile boolean pendingAutoCommand = false;
 
     public static TwitchManager getInstance() {
@@ -399,7 +400,7 @@ public class TwitchManager {
                         }).exceptionally(ex -> {
                             if (gen == this.connectGeneration.get()) {
                                 this.status = Status.ERROR;
-                                this.lastErrorMessage = ex.getMessage();
+                                this.lastErrorMessage = ex.getMessage() != null ? ex.getMessage() : "\u041e\u0448\u0438\u0431\u043a\u0430 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f";
                                 this.isConnecting.set(false);
                                 this.lastReconnectAttemptTime = System.currentTimeMillis();
                             }
@@ -408,7 +409,7 @@ public class TwitchManager {
             } catch (Exception e) {
                 if (gen == this.connectGeneration.get()) {
                     this.status = Status.ERROR;
-                    this.lastErrorMessage = e.getMessage();
+                    this.lastErrorMessage = e.getMessage() != null ? e.getMessage() : "\u041e\u0448\u0438\u0431\u043a\u0430 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f";
                     this.isConnecting.set(false);
                     this.lastReconnectAttemptTime = System.currentTimeMillis();
                 }
@@ -648,16 +649,22 @@ public class TwitchManager {
                 onStreamStarted();
             }
         }
-        if (HudConfig.INSTANCE.twitchEnabled && !this.manualDisconnect && (this.status == Status.DISCONNECTED || this.status == Status.ERROR) && !this.isConnecting.get()) {
+        if (HudConfig.INSTANCE.twitchEnabled) {
             String rawChannel = HudConfig.INSTANCE.twitchChannel;
             if (rawChannel != null && !rawChannel.trim().isEmpty()) {
                 long now = System.currentTimeMillis();
-                if (now - this.lastReconnectAttemptTime >= 25000L) {
-                    this.lastReconnectAttemptTime = now;
-                    String cleanChannel = cleanChannelName(rawChannel);
-                    if (!cleanChannel.isEmpty()) {
-                        this.connect(cleanChannel);
+                if (!this.manualDisconnect && (this.status == Status.DISCONNECTED || this.status == Status.ERROR) && !this.isConnecting.get()) {
+                    if (now - this.lastReconnectAttemptTime >= 25000L) {
+                        this.lastReconnectAttemptTime = now;
+                        String cleanChannel = cleanChannelName(rawChannel);
+                        if (!cleanChannel.isEmpty()) {
+                            this.connect(cleanChannel);
+                        }
                     }
+                }
+                if (now - this.lastLivePollTime >= 30000L) {
+                    this.lastLivePollTime = now;
+                    this.checkLiveStatusAsync();
                 }
             }
         }

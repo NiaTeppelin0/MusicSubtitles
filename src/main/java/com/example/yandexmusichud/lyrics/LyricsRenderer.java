@@ -1063,7 +1063,7 @@ public class LyricsRenderer {
             float drawX;
             float drawY;
             if (bubble.isKaraokeSlot) {
-                boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (bubble.line.rawText != null && bubble.line.rawText.contains("<anim:miside>"));
+                boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || bubble.line.hasMisideAnim();
                 boolean isExplosion = bubble.isExplosionAnim();
                 float p = bubble.promotedFromKaraokeNext ? bubble.getKaraokePromoteProgress(nowNs) : bubble.getKaraokeEntryProgress(nowNs);
                 float animScale = bubble.getScale(now);

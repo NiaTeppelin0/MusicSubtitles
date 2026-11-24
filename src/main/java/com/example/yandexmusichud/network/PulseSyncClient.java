@@ -35,6 +35,11 @@ public class PulseSyncClient {
         return this.available;
     }
 
+    public void invalidateCoverCache() {
+        this.lastCoverHash = null;
+        this.pendingCoverHash = null;
+    }
+
     public TrackState poll(CoverTextureManager coverManager) {
         if (!HudConfig.INSTANCE.pulseSyncIntegration) {
             this.available = false;
@@ -164,6 +169,12 @@ public class PulseSyncClient {
                     if (coverManager != null && !coverHash.equals(this.lastCoverHash) && !coverHash.equals(this.pendingCoverHash)) {
                         this.fetchCoverAsync(fullCoverUrl, coverHash, coverManager);
                     }
+                } else if (this.lastCoverHash != null) {
+                    this.lastCoverHash = null;
+                    this.pendingCoverHash = null;
+                    if (coverManager != null) {
+                        coverManager.resetToDefault();
+                    }
                 }
                 String playUrl = !realId.isEmpty() ? "https://music.yandex.ru/track/" + realId : "https://music.yandex.ru";
                 this.available = true;
@@ -228,42 +239,54 @@ public class PulseSyncClient {
         return def;
     }
 
+    private static Boolean parseJsonFlag(JsonObject obj, String key) {
+        if (obj == null || !obj.has(key) || !obj.get(key).isJsonPrimitive()) {
+            return null;
+        }
+        com.google.gson.JsonPrimitive prim = obj.getAsJsonPrimitive(key);
+        if (prim.isBoolean()) {
+            return prim.getAsBoolean();
+        }
+        if (prim.isNumber()) {
+            return prim.getAsInt() != 0;
+        }
+        if (prim.isString()) {
+            String v = prim.getAsString().trim().toLowerCase(Locale.ROOT);
+            if ("true".equals(v) || "1".equals(v) || "yes".equals(v)) {
+                return Boolean.TRUE;
+            }
+            if ("false".equals(v) || "0".equals(v) || "no".equals(v)) {
+                return Boolean.FALSE;
+            }
+        }
+        return null;
+    }
+
     private boolean parseIsPlaying(JsonObject json, JsonObject trackObj) {
-        if (json.has("isPlaying") && json.get("isPlaying").isJsonPrimitive()) {
-            try {
-                if (json.get("isPlaying").getAsBoolean()) {
-                    return true;
-                }
-            } catch (Exception ignored) {}
+        Boolean f = parseJsonFlag(json, "isPlaying");
+        if (f != null) {
+            return f;
         }
-        if (json.has("playing") && json.get("playing").isJsonPrimitive()) {
-            try {
-                if (json.get("playing").getAsBoolean()) {
-                    return true;
-                }
-            } catch (Exception ignored) {}
+        f = parseJsonFlag(json, "playing");
+        if (f != null) {
+            return f;
         }
-        if (json.has("paused") && json.get("paused").isJsonPrimitive()) {
-            try {
-                if (!json.get("paused").getAsBoolean()) {
-                    return true;
-                }
-            } catch (Exception ignored) {}
+        f = parseJsonFlag(json, "paused");
+        if (f != null) {
+            return !f;
         }
         if (trackObj != null) {
-            if (trackObj.has("isPlaying") && trackObj.get("isPlaying").isJsonPrimitive()) {
-                try {
-                    if (trackObj.get("isPlaying").getAsBoolean()) {
-                        return true;
-                    }
-                } catch (Exception ignored) {}
+            f = parseJsonFlag(trackObj, "isPlaying");
+            if (f != null) {
+                return f;
             }
-            if (trackObj.has("playing") && trackObj.get("playing").isJsonPrimitive()) {
-                try {
-                    if (trackObj.get("playing").getAsBoolean()) {
-                        return true;
-                    }
-                } catch (Exception ignored) {}
+            f = parseJsonFlag(trackObj, "playing");
+            if (f != null) {
+                return f;
+            }
+            f = parseJsonFlag(trackObj, "paused");
+            if (f != null) {
+                return !f;
             }
         }
         String s = this.getString(json, "status", this.getString(json, "state", this.getString(json, "player_state", "")));

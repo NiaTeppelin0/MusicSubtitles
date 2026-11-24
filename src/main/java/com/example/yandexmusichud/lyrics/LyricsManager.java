@@ -93,17 +93,18 @@ public class LyricsManager {
     private final Random random = new Random();
     private volatile String currentTrackKey = "";
     private volatile TrackState lastKnownState = null;
-    private LyricLine lastSpawnedLine = null;
-    private LyricLine cachedSprintLine = null;
-    private List<LyricLine> cachedSprintChunks = new ArrayList<LyricLine>();
-    private LyricLine lastSpawnedSprintChunk = null;
-    private int sprintChunkIndex = 0;
-    private LyricLine cachedOneWordParentLine = null;
-    private List<LyricLine> cachedOneWordChunks = new ArrayList<LyricLine>();
-    private LyricLine lastSpawnedOneWordChunk = null;
-    private LyricLine cachedKaraokePreviewSource = null;
-    private LyricLine cachedKaraokePreviewChunk = null;
+    private volatile LyricLine lastSpawnedLine = null;
+    private volatile LyricLine cachedSprintLine = null;
+    private volatile List<LyricLine> cachedSprintChunks = Collections.emptyList();
+    private volatile LyricLine lastSpawnedSprintChunk = null;
+    private volatile int sprintChunkIndex = 0;
+    private volatile LyricLine cachedOneWordParentLine = null;
+    private volatile List<LyricLine> cachedOneWordChunks = Collections.emptyList();
+    private volatile LyricLine lastSpawnedOneWordChunk = null;
+    private volatile LyricLine cachedKaraokePreviewSource = null;
+    private volatile LyricLine cachedKaraokePreviewChunk = null;
     private final AtomicLong currentFetchId = new AtomicLong(0L);
+    private final AtomicLong acousticSessionSeq = new AtomicLong(0L);
     private volatile String activeFetchTrackKey = null;
     private volatile long lastFetchedDurationMs = 0L;
     private long lastBlockRaycastTime = 0L;
@@ -173,7 +174,13 @@ public class LyricsManager {
         this.lastSpawnedLine = null;
         this.lastSpawnedSprintChunk = null;
         this.cachedSprintLine = null;
-        this.cachedSprintChunks.clear();
+        this.cachedSprintChunks = Collections.emptyList();
+        this.sprintChunkIndex = 0;
+        this.cachedOneWordParentLine = null;
+        this.cachedOneWordChunks = Collections.emptyList();
+        this.lastSpawnedOneWordChunk = null;
+        this.cachedKaraokePreviewSource = null;
+        this.cachedKaraokePreviewChunk = null;
     }
 
     public void disableCurrentTrack() {
@@ -227,6 +234,7 @@ public class LyricsManager {
         this.sttVerifyPassesDone = 0;
         this.sttVerifyConfirmed = false;
         this.lastAcousticCaptureTime = 0L;
+        this.acousticSessionSeq.incrementAndGet();
         this.acousticSupervisorBusy = false;
         synchronized (this.reliableLagSamples) {
             this.reliableLagSamples.clear();
@@ -530,9 +538,10 @@ public class LyricsManager {
             this.lastSpawnedLine = null;
             this.lastSpawnedSprintChunk = null;
             this.cachedSprintLine = null;
-            this.cachedSprintChunks.clear();
+            this.cachedSprintChunks = Collections.emptyList();
+            this.sprintChunkIndex = 0;
             this.cachedOneWordParentLine = null;
-            this.cachedOneWordChunks.clear();
+            this.cachedOneWordChunks = Collections.emptyList();
             this.lastSpawnedOneWordChunk = null;
             this.cachedKaraokePreviewSource = null;
             this.cachedKaraokePreviewChunk = null;
@@ -544,6 +553,7 @@ public class LyricsManager {
             this.sttVerifyPassesDone = 0;
             this.sttVerifyConfirmed = false;
             this.lastAcousticCaptureTime = 0L;
+            this.acousticSessionSeq.incrementAndGet();
             this.acousticSupervisorBusy = false;
             synchronized (this.reliableLagSamples) {
                 this.reliableLagSamples.clear();
@@ -607,9 +617,9 @@ public class LyricsManager {
             this.lastSpawnedLine = null;
             this.lastSpawnedSprintChunk = null;
             this.cachedSprintLine = null;
-            this.cachedSprintChunks.clear();
+            this.cachedSprintChunks = Collections.emptyList();
             this.cachedOneWordParentLine = null;
-            this.cachedOneWordChunks.clear();
+            this.cachedOneWordChunks = Collections.emptyList();
             this.lastSpawnedOneWordChunk = null;
             this.cachedKaraokePreviewSource = null;
             this.cachedKaraokePreviewChunk = null;
@@ -666,7 +676,7 @@ public class LyricsManager {
         if (modeIs3D && HudConfig.INSTANCE.sprintWordsEnabled && isSprinting) {
             this.lastSpawnedLine = null;
             this.cachedOneWordParentLine = null;
-            this.cachedOneWordChunks.clear();
+            this.cachedOneWordChunks = Collections.emptyList();
             this.lastSpawnedOneWordChunk = null;
             this.activeBubbles.removeIf(b -> !b.isFastPaced);
             this.updateSprint3DBubbles(activeLine, currentPosMs);
@@ -674,14 +684,14 @@ public class LyricsManager {
             this.lastSpawnedLine = null;
             this.lastSpawnedSprintChunk = null;
             this.cachedSprintLine = null;
-            this.cachedSprintChunks.clear();
+            this.cachedSprintChunks = Collections.emptyList();
             this.updateOneWordBubbles(activeLine, currentPosMs, screenWidth, screenHeight, effectiveMode, now);
         } else {
             this.lastSpawnedSprintChunk = null;
             this.cachedSprintLine = null;
-            this.cachedSprintChunks.clear();
+            this.cachedSprintChunks = Collections.emptyList();
             this.cachedOneWordParentLine = null;
-            this.cachedOneWordChunks.clear();
+            this.cachedOneWordChunks = Collections.emptyList();
             this.lastSpawnedOneWordChunk = null;
             if (activeLine != null) {
                 boolean modeIsBlock = "WORLD_BLOCK".equalsIgnoreCase(effectiveMode) || "WORLD_SURFACE".equalsIgnoreCase(effectiveMode);
@@ -701,7 +711,7 @@ public class LyricsManager {
     private void updateOneWordBubbles(LyricLine activeLine, long currentPosMs, int screenWidth, int screenHeight, String effectiveMode, long now) {
         if (activeLine == null) {
             this.cachedOneWordParentLine = null;
-            this.cachedOneWordChunks.clear();
+            this.cachedOneWordChunks = Collections.emptyList();
             this.lastSpawnedOneWordChunk = null;
             this.cachedKaraokePreviewSource = null;
             this.cachedKaraokePreviewChunk = null;
@@ -712,9 +722,10 @@ public class LyricsManager {
             this.cachedOneWordChunks = this.splitLineIntoChunks(activeLine, 1);
             this.lastSpawnedOneWordChunk = null;
         }
+        List<LyricLine> oneWordChunks = this.cachedOneWordChunks;
         LyricLine activeChunk = null;
-        for (int i = this.cachedOneWordChunks.size() - 1; i >= 0; --i) {
-            LyricLine chunk = this.cachedOneWordChunks.get(i);
+        for (int i = oneWordChunks.size() - 1; i >= 0; --i) {
+            LyricLine chunk = oneWordChunks.get(i);
             long leadMs = i == 0 ? 45L : 25L;
             if (currentPosMs < chunk.startMs - leadMs || currentPosMs >= chunk.endMs) continue;
             activeChunk = chunk;
@@ -735,7 +746,7 @@ public class LyricsManager {
     private void updateSprint3DBubbles(LyricLine activeLine, long currentPosMs) {
         if (activeLine == null) {
             this.cachedSprintLine = null;
-            this.cachedSprintChunks.clear();
+            this.cachedSprintChunks = Collections.emptyList();
             this.lastSpawnedSprintChunk = null;
             return;
         }
@@ -746,9 +757,10 @@ public class LyricsManager {
             this.lastSpawnedSprintChunk = null;
             this.sprintChunkIndex = 0;
         }
+        List<LyricLine> sprintChunks = this.cachedSprintChunks;
         LyricLine activeChunk = null;
-        for (int i = this.cachedSprintChunks.size() - 1; i >= 0; --i) {
-            LyricLine chunk = this.cachedSprintChunks.get(i);
+        for (int i = sprintChunks.size() - 1; i >= 0; --i) {
+            LyricLine chunk = sprintChunks.get(i);
             if (currentPosMs < chunk.startMs || currentPosMs >= chunk.endMs) continue;
             activeChunk = chunk;
             break;
@@ -793,7 +805,8 @@ public class LyricsManager {
                 if (anm == null || anm.isEmpty()) {
                     sb.append("</anim>");
                 } else {
-                    sb.append("<anim:").append(anm.toLowerCase(Locale.ROOT)).append(">");
+                    String animTag = "MISIDE_FALL".equalsIgnoreCase(anm) ? "miside" : anm.toLowerCase(Locale.ROOT);
+                    sb.append("<anim:").append(animTag).append(">");
                 }
                 curAnim = anm;
             }
@@ -1573,7 +1586,13 @@ public class LyricsManager {
             this.lastSpawnedLine = null;
             this.lastSpawnedSprintChunk = null;
             this.cachedSprintLine = null;
-            this.cachedSprintChunks.clear();
+            this.cachedSprintChunks = Collections.emptyList();
+            this.sprintChunkIndex = 0;
+            this.cachedOneWordParentLine = null;
+            this.cachedOneWordChunks = Collections.emptyList();
+            this.lastSpawnedOneWordChunk = null;
+            this.cachedKaraokePreviewSource = null;
+            this.cachedKaraokePreviewChunk = null;
         }
         if (this.promptedMismatchTracks.add(trackKey)) {
             this.sendAutoCancelNotification(reason, enableOnTheFly && HudConfig.INSTANCE.liveSubtitlesEnabled);
@@ -1623,6 +1642,8 @@ public class LyricsManager {
             this.mismatchedTracks.remove(this.currentTrackKey);
             this.disabledTracks.remove(this.currentTrackKey);
             this.promptedMismatchTracks.remove(this.currentTrackKey);
+            this.autoShutoffTracks.remove(this.currentTrackKey);
+            this.failedFetchTimes.remove(this.currentTrackKey);
         }
         if (artist != null && title != null) {
             String key = artist + "___" + title;
@@ -1632,6 +1653,8 @@ public class LyricsManager {
             this.mismatchedTracks.remove(key);
             this.disabledTracks.remove(key);
             this.promptedMismatchTracks.remove(key);
+            this.autoShutoffTracks.remove(key);
+            this.failedFetchTimes.remove(key);
         }
         this.acousticMismatchStrikes.set(0);
         if (lines != null && !lines.isEmpty()) {
@@ -1794,7 +1817,7 @@ public class LyricsManager {
     }
 
     private void drainLiveWordQueue(TrackState state, String trackKey, long now, int screenWidth, int screenHeight) {
-        if (this.liveWordQueue.isEmpty() || !HudConfig.INSTANCE.liveSubtitlesEnabled || !HudConfig.INSTANCE.liveWordByWord || state == null || !state.isPlaying()) {
+        if (this.liveWordQueue.isEmpty() || !HudConfig.INSTANCE.liveSubtitlesEnabled || (!HudConfig.INSTANCE.liveWordByWord && !HudConfig.INSTANCE.subtitlesOneWordMode) || state == null || !state.isPlaying()) {
             return;
         }
         while (!this.liveWordQueue.isEmpty()) {
@@ -1928,11 +1951,12 @@ public class LyricsManager {
         if (this.acousticSupervisorBusy) {
             return;
         }
+        final long myAcousticSeq = this.acousticSessionSeq.incrementAndGet();
         this.acousticSupervisorBusy = true;
         this.lastAcousticCaptureTime = System.currentTimeMillis();
         CompletableFuture.runAsync(() -> {
             try {
-                if (trackKey == null || !trackKey.equals(this.currentTrackKey) || !state.isPlaying()) {
+                if (myAcousticSeq != this.acousticSessionSeq.get() || trackKey == null || !trackKey.equals(this.currentTrackKey) || !state.isPlaying()) {
                     return;
                 }
                 int port = this.resolveHelperPort();
@@ -1947,16 +1971,21 @@ public class LyricsManager {
                 }
                 long captureStartPos = state.getInterpolatedPositionMs();
                 for (int elapsed = 0; elapsed < captureDurMs + 350; elapsed += 150) {
-                    if (trackKey == null || !trackKey.equals(this.currentTrackKey) || !state.isPlaying()) {
-                        LyricsManager.httpPost(helperBase + "/capture/stop", "", 1000);
+                    if (myAcousticSeq != this.acousticSessionSeq.get() || trackKey == null || !trackKey.equals(this.currentTrackKey) || !state.isPlaying()) {
+                        if (myAcousticSeq == this.acousticSessionSeq.get()) {
+                            LyricsManager.httpPost(helperBase + "/capture/stop", "", 1000);
+                        }
                         return;
                     }
                     Thread.sleep(150L);
                 }
-                if (trackKey == null || !trackKey.equals(this.currentTrackKey) || !state.isPlaying()) {
+                if (myAcousticSeq != this.acousticSessionSeq.get() || trackKey == null || !trackKey.equals(this.currentTrackKey) || !state.isPlaying()) {
                     return;
                 }
                 byte[] wav = LyricsManager.httpGetBytes(helperBase + "/capture/result", 3000);
+                if (myAcousticSeq != this.acousticSessionSeq.get() || !trackKey.equals(this.currentTrackKey)) {
+                    return;
+                }
                 if (wav == null || wav.length <= 44) {
                     return;
                 }
@@ -1965,11 +1994,14 @@ public class LyricsManager {
                 if (pcm.samples() == null || pcm.samples().length < minSr) {
                     return;
                 }
+                if (myAcousticSeq != this.acousticSessionSeq.get() || !trackKey.equals(this.currentTrackKey)) {
+                    return;
+                }
                 this.acousticPassesDone++;
 
                 if (!this.sttVerifyConfirmed && this.sttVerifyPassesDone < 6 && !this.userSavedTracks.contains(trackKey)) {
                     LiveAudioSubtitleGenerator.VerificationRecognition verif = this.liveAudioGenerator.verifyAudioSnippet(pcm.samples(), pcm.sampleRate(), state);
-                    if (verif != null && trackKey.equals(this.currentTrackKey)) {
+                    if (verif != null && myAcousticSeq == this.acousticSessionSeq.get() && trackKey.equals(this.currentTrackKey)) {
                         this.sttVerifyPassesDone++;
                         LyricsConsensusEngine.TranscriptMatchAssessment assessment = LyricsConsensusEngine.evaluateTranscriptAgainstLyrics(
                             verif.text(),
@@ -1993,7 +2025,7 @@ public class LyricsManager {
                     }
                 }
 
-                if (!HudConfig.INSTANCE.audioAnalysisEnabled || this.acousticPassesDone > 8) {
+                if (myAcousticSeq != this.acousticSessionSeq.get() || !trackKey.equals(this.currentTrackKey) || !HudConfig.INSTANCE.audioAnalysisEnabled || this.acousticPassesDone > 8) {
                     return;
                 }
                 double tauStartMs = (double)captureStartPos + 180.0;
@@ -2041,6 +2073,9 @@ public class LyricsManager {
                 }
                 double[][] intervals = ivList.toArray(new double[0][]);
                 AcousticLagEstimator.Estimate est = AcousticLagEstimator.estimate(pcm.samples(), pcm.sampleRate(), eventTimes, eventWeights, intervals, tauStartMs, maxLagMs);
+                if (myAcousticSeq != this.acousticSessionSeq.get() || !trackKey.equals(this.currentTrackKey)) {
+                    return;
+                }
                 if (est.reliable()) {
                     double lag = est.lagMs() * (double)speed;
                     double candidateTotalCorrection = (double)trackOffset + this.smoothAcousticOffset + lag;
@@ -2068,7 +2103,9 @@ public class LyricsManager {
                 }
             } catch (Exception ignored) {
             } finally {
-                this.acousticSupervisorBusy = false;
+                if (myAcousticSeq == this.acousticSessionSeq.get()) {
+                    this.acousticSupervisorBusy = false;
+                }
             }
         }, this.executor);
     }
@@ -2149,7 +2186,7 @@ public class LyricsManager {
             if (r == null && !primaryArtist.isEmpty() && !primaryArtist.equals(targetArtist)) {
                 r = this.wrapSyncedResult("YANDEX_SYNCED", this.queryYandexMusic(targetTitle, primaryArtist, queryDurationSec, fetchId));
             }
-            if (r == null && !rawTitle.equalsIgnoreCase(targetTitle)) {
+            if (r == null && (!rawTitle.equalsIgnoreCase(targetTitle) || (!rawArtist.isBlank() && !rawArtist.equalsIgnoreCase(targetArtist)))) {
                 r = this.wrapSyncedResult("YANDEX_SYNCED", this.queryYandexMusic(rawTitle, rawArtist, queryDurationSec, fetchId));
             }
             if (r == null && targetArtist.isEmpty() && !normTitle.isEmpty()) {
@@ -2296,7 +2333,7 @@ public class LyricsManager {
             LyricsConsensusEngine.Candidate r = this.queryLyricsOvhCandidate(targetArtist, targetTitle, fetchId);
             return r != null ? List.of(r) : Collections.emptyList();
         }, this.executor));
-        List<LyricsConsensusEngine.Candidate> candidatePool = Collections.synchronizedList(new ArrayList());
+        List<LyricsConsensusEngine.Candidate> candidatePool = new CopyOnWriteArrayList<LyricsConsensusEngine.Candidate>();
         CountDownLatch latch = new CountDownLatch(1);
         AtomicInteger pending = new AtomicInteger(futures.size());
         AtomicInteger syncedArrivals = new AtomicInteger(0);
@@ -2346,7 +2383,7 @@ public class LyricsManager {
             });
         }
         try {
-            latch.await(5500L, TimeUnit.MILLISECONDS);
+            latch.await(6500L, TimeUnit.MILLISECONDS);
         }
         catch (Exception exception) {
 
@@ -2355,7 +2392,7 @@ public class LyricsManager {
             return null;
         }
         long effectiveDurSec = durationSec > 0L ? durationSec : this.lastFetchedDurationMs / 1000L;
-        LyricsConsensusEngine.Candidate winner = LyricsConsensusEngine.selectBest(candidatePool, effectiveDurSec, targetTitle, targetArtist, finalSpeedUp || finalSlowed);
+        LyricsConsensusEngine.Candidate winner = LyricsConsensusEngine.selectBest(new ArrayList<LyricsConsensusEngine.Candidate>(candidatePool), effectiveDurSec, targetTitle, targetArtist, finalSpeedUp || finalSlowed);
         if (winner == null) {
             return new FetchResult(Collections.emptyList(), false);
         }
@@ -2444,12 +2481,26 @@ public class LyricsManager {
 
     private List<LyricLine> checkLocalLyrics(String title, String artist, long durationSec) {
         try {
-            com.example.yandexmusichud.local.LocalMusicTrack curTrack = com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().getCurrentTrack();
-            if (curTrack != null && curTrack.getLrcPath() != null && Files.exists(curTrack.getLrcPath())) {
-                String c = Files.readString(curTrack.getLrcPath(), StandardCharsets.UTF_8);
-                List<LyricLine> p = this.parseLrc(c);
-                if (p != null && !p.isEmpty()) {
-                    return p;
+            com.example.yandexmusichud.local.LocalMusicPlayer lmp = com.example.yandexmusichud.local.LocalMusicPlayer.getInstance();
+            com.example.yandexmusichud.local.LocalMusicTrack curTrack = lmp.getCurrentTrack();
+            if ((lmp.isPlaying() || lmp.isPaused()) && curTrack != null && curTrack.getLrcPath() != null && Files.exists(curTrack.getLrcPath())) {
+                String normReqTitle = LyricsManager.normalizeForComparison(title);
+                String normLocalTitle = LyricsManager.normalizeForComparison(curTrack.getTitle());
+                boolean titleMatch = !normReqTitle.isEmpty() && normReqTitle.equals(normLocalTitle);
+                boolean artistMatch = true;
+                if (titleMatch && artist != null && !artist.isBlank() && !com.example.yandexmusichud.network.TrackMetadataSanitizer.isGenericArtist(artist)
+                    && curTrack.getArtist() != null && !curTrack.getArtist().isBlank() && !"\u041c\u043e\u044f \u043c\u0443\u0437\u044b\u043a\u0430".equals(curTrack.getArtist())) {
+                    double aSim = LyricsConsensusEngine.computeArtistSimilarity(artist, curTrack.getArtist());
+                    if (aSim >= 0.0 && aSim < 0.50) {
+                        artistMatch = false;
+                    }
+                }
+                if (titleMatch && artistMatch) {
+                    String c = Files.readString(curTrack.getLrcPath(), StandardCharsets.UTF_8);
+                    List<LyricLine> p = this.parseLrc(c);
+                    if (p != null && !p.isEmpty()) {
+                        return p;
+                    }
                 }
             }
             if (!Files.exists(LOCAL_LYRICS_DIR, new LinkOption[0])) {
@@ -2532,6 +2583,35 @@ public class LyricsManager {
         }
     }
 
+    private String httpGetWithRetry(String urlStr, Map<String, String> headers, int timeoutMs, int maxAttempts, long fetchId) {
+        int attempts = Math.max(1, maxAttempts);
+        for (int attempt = 0; attempt < attempts; ++attempt) {
+            if (fetchId >= 0L && fetchId != this.currentFetchId.get()) {
+                return null;
+            }
+            Map<String, String> effHeaders = headers;
+            if (attempt > 0) {
+                HashMap<String, String> retryHeaders = headers != null ? new HashMap<String, String>(headers) : new HashMap<String, String>();
+                retryHeaders.put("Connection", "close");
+                retryHeaders.putIfAbsent("User-Agent", "Mozilla/5.0");
+                effHeaders = retryHeaders;
+            }
+            String resp = LyricsManager.httpGet(urlStr, effHeaders, timeoutMs);
+            if (resp != null) {
+                return resp;
+            }
+            if (attempt + 1 < attempts) {
+                try {
+                    Thread.sleep(90L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
     private static final String YANDEX_SIGN_KEY = "p93jhgh689SBReK6ghtw62";
 
     private String getYandexSign(String trackId, long timestamp) {
@@ -2577,7 +2657,7 @@ public class LyricsManager {
             headers.put("X-Yandex-Music-Client", "YandexMusicAndroid/24023621");
             headers.put("Accept", "application/json");
             headers.put("Authorization", "OAuth " + cleanToken);
-            String resp = LyricsManager.httpGet(lyricsUrl, headers, 3000);
+            String resp = this.httpGetWithRetry(lyricsUrl, headers, 2500, 2, fetchId);
             if (resp == null || fetchId != this.currentFetchId.get()) {
                 return null;
             }
@@ -2588,7 +2668,7 @@ public class LyricsManager {
                     JsonObject resObj = json.getAsJsonObject("result");
                     if (resObj.has("downloadUrl") && resObj.get("downloadUrl").isJsonPrimitive()) {
                         String downloadUrl = resObj.get("downloadUrl").getAsString();
-                        String lrcContent = LyricsManager.httpGet(downloadUrl, Collections.emptyMap(), 4000);
+                        String lrcContent = this.httpGetWithRetry(downloadUrl, Map.of("User-Agent", "Mozilla/5.0"), 2300, 3, fetchId);
                         if (lrcContent != null && !lrcContent.isEmpty() && fetchId == this.currentFetchId.get()) {
                             List<LyricLine> lines = this.parseLrc(lrcContent);
                             if (!lines.isEmpty()) {
@@ -2627,7 +2707,7 @@ public class LyricsManager {
             headers.put("X-Yandex-Music-Client", "YandexMusicAndroid/24023621");
             headers.put("Accept", "application/json");
             headers.put("Authorization", "OAuth " + cleanToken);
-            String resp = LyricsManager.httpGet(lyricsUrl, headers, 3000);
+            String resp = this.httpGetWithRetry(lyricsUrl, headers, 2500, 2, fetchId);
             if (resp == null || fetchId != this.currentFetchId.get()) {
                 return null;
             }
@@ -2638,7 +2718,7 @@ public class LyricsManager {
                     JsonObject resObj = json.getAsJsonObject("result");
                     if (resObj.has("downloadUrl") && resObj.get("downloadUrl").isJsonPrimitive()) {
                         String downloadUrl = resObj.get("downloadUrl").getAsString();
-                        String textContent = LyricsManager.httpGet(downloadUrl, Collections.emptyMap(), 4000);
+                        String textContent = this.httpGetWithRetry(downloadUrl, Map.of("User-Agent", "Mozilla/5.0"), 2300, 3, fetchId);
                         if (textContent != null && !textContent.isEmpty() && fetchId == this.currentFetchId.get()) {
                             long targetDur = durationMs > 0L ? durationMs : 180000L;
                             FetchResult pr = this.parsePlainLyrics(textContent, targetDur, fetchId);
@@ -2654,14 +2734,284 @@ public class LyricsManager {
         return null;
     }
 
+    private static void appendUniqueYandexTrack(JsonArray out, Set<String> seenIds, JsonObject trackObj) {
+        if (out == null || seenIds == null || trackObj == null || !trackObj.has("id") || !trackObj.get("id").isJsonPrimitive()) {
+            return;
+        }
+        String id = trackObj.get("id").getAsString().trim();
+        if (!id.isEmpty() && seenIds.add(id)) {
+            out.add(trackObj);
+        }
+    }
+
+    private static double maxYandexArtistSimilarity(JsonObject itemObj, String artistName) {
+        if (itemObj == null || artistName == null || artistName.isBlank() || !itemObj.has("artists") || !itemObj.get("artists").isJsonArray()) {
+            return -1.0;
+        }
+        JsonArray artistsArr = itemObj.getAsJsonArray("artists");
+        if (artistsArr.isEmpty()) {
+            return -1.0;
+        }
+        double best = -1.0;
+        StringBuilder allSb = new StringBuilder();
+        for (int i = 0; i < artistsArr.size(); ++i) {
+            if (!artistsArr.get(i).isJsonObject()) continue;
+            JsonObject ao = artistsArr.get(i).getAsJsonObject();
+            if (ao.has("name") && ao.get("name").isJsonPrimitive()) {
+                String aName = ao.get("name").getAsString();
+                if (allSb.length() > 0) {
+                    allSb.append(", ");
+                }
+                allSb.append(aName);
+                double sim = LyricsConsensusEngine.computeArtistSimilarity(artistName, aName);
+                best = best < 0.0 ? sim : Math.max(best, sim);
+            }
+        }
+        if (allSb.length() > 0) {
+            double fullSim = LyricsConsensusEngine.computeArtistSimilarity(artistName, allSb.toString());
+            best = best < 0.0 ? fullSim : Math.max(best, fullSim);
+        }
+        return best;
+    }
+
+    private static boolean hasPlausibleYandexTrack(JsonArray arr, String trackName, String artistName) {
+        if (arr == null || arr.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < arr.size(); ++i) {
+            if (!arr.get(i).isJsonObject()) continue;
+            JsonObject tObj = arr.get(i).getAsJsonObject();
+            String foundTitle = tObj.has("title") && tObj.get("title").isJsonPrimitive() ? tObj.get("title").getAsString() : "";
+            if (foundTitle.isEmpty()) continue;
+            String foundVersion = tObj.has("version") && tObj.get("version").isJsonPrimitive() ? tObj.get("version").getAsString().trim() : "";
+            String effectiveTitle = (!foundVersion.isEmpty() && !foundTitle.toLowerCase(Locale.ROOT).contains(foundVersion.toLowerCase(Locale.ROOT)))
+                ? (foundTitle + " (" + foundVersion + ")")
+                : foundTitle;
+            if (LyricsConsensusEngine.hasVersionConflict(trackName, effectiveTitle)) continue;
+            double tSim = Math.max(
+                LyricsManager.computeStringSimilarity(trackName, effectiveTitle),
+                LyricsManager.computeStringSimilarity(trackName, foundTitle)
+            );
+            if (tSim < 0.70) continue;
+            if (artistName != null && !artistName.isBlank()) {
+                double aSim = LyricsManager.maxYandexArtistSimilarity(tObj, artistName);
+                if (aSim >= 0.0 && aSim < 0.45) continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static void maybeCollectYandexAlbumId(JsonObject albObj, String trackName, String artistName, List<String> albumIds) {
+        if (albObj == null || albumIds == null || albumIds.size() >= 2) {
+            return;
+        }
+        if (!albObj.has("id") || !albObj.get("id").isJsonPrimitive()) {
+            return;
+        }
+        String id = albObj.get("id").getAsString().trim();
+        if (id.isEmpty() || albumIds.contains(id)) {
+            return;
+        }
+        String albTitle = albObj.has("title") && albObj.get("title").isJsonPrimitive() ? albObj.get("title").getAsString() : "";
+        if (albTitle.isEmpty() || LyricsConsensusEngine.hasVersionConflict(trackName, albTitle)) {
+            return;
+        }
+        if (LyricsManager.computeStringSimilarity(trackName, albTitle) < 0.65) {
+            return;
+        }
+        if (artistName != null && !artistName.isBlank()) {
+            double aSim = LyricsManager.maxYandexArtistSimilarity(albObj, artistName);
+            if (aSim >= 0.0 && aSim < 0.45) {
+                return;
+            }
+        }
+        albumIds.add(id);
+    }
+
+    private JsonArray collectYandexCandidateTracks(String trackName, String artistName, Map<String, String> headers, long fetchId) {
+        JsonArray collected = new JsonArray();
+        Set<String> seenIds = new HashSet<String>();
+        String query = (artistName + " " + trackName).trim();
+        if (query.isEmpty()) {
+            return collected;
+        }
+        String searchUrl = "https://api.music.yandex.net/search?text=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&type=track&page=0";
+        String searchResp = this.httpGetWithRetry(searchUrl, headers, 2800, 2, fetchId);
+        if (fetchId != this.currentFetchId.get()) {
+            return collected;
+        }
+        if (searchResp != null) {
+            try {
+                JsonElement searchEl = JsonParser.parseString(searchResp);
+                if (searchEl != null && searchEl.isJsonObject()) {
+                    JsonObject searchJson = searchEl.getAsJsonObject();
+                    if (searchJson.has("result") && searchJson.get("result").isJsonObject()) {
+                        JsonObject resultObj = searchJson.getAsJsonObject("result");
+                        if (resultObj.has("tracks") && resultObj.get("tracks").isJsonObject()) {
+                            JsonObject tracksObj = resultObj.getAsJsonObject("tracks");
+                            if (tracksObj.has("results") && tracksObj.get("results").isJsonArray()) {
+                                JsonArray arr = tracksObj.getAsJsonArray("results");
+                                for (int i = 0; i < arr.size(); ++i) {
+                                    if (arr.get(i).isJsonObject()) {
+                                        LyricsManager.appendUniqueYandexTrack(collected, seenIds, arr.get(i).getAsJsonObject());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (LyricsManager.hasPlausibleYandexTrack(collected, trackName, artistName) || fetchId != this.currentFetchId.get()) {
+            return collected;
+        }
+        String allUrl = "https://api.music.yandex.net/search?text=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&type=all&page=0&nocorrect=false";
+        String allResp = this.httpGetWithRetry(allUrl, headers, 2800, 2, fetchId);
+        if (allResp == null || fetchId != this.currentFetchId.get()) {
+            return collected;
+        }
+        try {
+            JsonElement allEl = JsonParser.parseString(allResp);
+            if (allEl == null || !allEl.isJsonObject()) {
+                return collected;
+            }
+            JsonObject allRoot = allEl.getAsJsonObject();
+            if (!allRoot.has("result") || !allRoot.get("result").isJsonObject()) {
+                return collected;
+            }
+            JsonObject allRes = allRoot.getAsJsonObject("result");
+            JsonObject bestObj = allRes.has("best") && allRes.get("best").isJsonObject() ? allRes.getAsJsonObject("best") : null;
+            String bestType = bestObj != null && bestObj.has("type") && bestObj.get("type").isJsonPrimitive() ? bestObj.get("type").getAsString() : "";
+            JsonObject bestResult = bestObj != null && bestObj.has("result") && bestObj.get("result").isJsonObject() ? bestObj.getAsJsonObject("result") : null;
+            if ("track".equals(bestType) && bestResult != null) {
+                LyricsManager.appendUniqueYandexTrack(collected, seenIds, bestResult);
+            }
+            if (allRes.has("tracks") && allRes.get("tracks").isJsonObject()) {
+                JsonObject trObj = allRes.getAsJsonObject("tracks");
+                if (trObj.has("results") && trObj.get("results").isJsonArray()) {
+                    JsonArray arr = trObj.getAsJsonArray("results");
+                    for (int i = 0; i < arr.size(); ++i) {
+                        if (arr.get(i).isJsonObject()) {
+                            LyricsManager.appendUniqueYandexTrack(collected, seenIds, arr.get(i).getAsJsonObject());
+                        }
+                    }
+                }
+            }
+            if (!LyricsManager.hasPlausibleYandexTrack(collected, trackName, artistName)) {
+                List<String> albumIds = new ArrayList<String>();
+                if ("album".equals(bestType) && bestResult != null) {
+                    LyricsManager.maybeCollectYandexAlbumId(bestResult, trackName, artistName, albumIds);
+                }
+                if (allRes.has("albums") && allRes.get("albums").isJsonObject()) {
+                    JsonObject albsObj = allRes.getAsJsonObject("albums");
+                    if (albsObj.has("results") && albsObj.get("results").isJsonArray()) {
+                        JsonArray albs = albsObj.getAsJsonArray("results");
+                        int albCap = Math.min(6, albs.size());
+                        for (int i = 0; i < albCap; ++i) {
+                            if (albs.get(i).isJsonObject()) {
+                                LyricsManager.maybeCollectYandexAlbumId(albs.get(i).getAsJsonObject(), trackName, artistName, albumIds);
+                            }
+                        }
+                    }
+                }
+                for (String albumId : albumIds) {
+                    if (fetchId != this.currentFetchId.get() || LyricsManager.hasPlausibleYandexTrack(collected, trackName, artistName)) {
+                        break;
+                    }
+                    String albUrl = "https://api.music.yandex.net/albums/" + URLEncoder.encode(albumId, StandardCharsets.UTF_8) + "/with-tracks";
+                    String albResp = this.httpGetWithRetry(albUrl, headers, 2400, 2, fetchId);
+                    if (albResp == null || fetchId != this.currentFetchId.get()) {
+                        continue;
+                    }
+                    try {
+                        JsonElement albEl = JsonParser.parseString(albResp);
+                        if (albEl != null && albEl.isJsonObject()) {
+                            JsonObject albRoot = albEl.getAsJsonObject();
+                            if (albRoot.has("result") && albRoot.get("result").isJsonObject()) {
+                                JsonObject albData = albRoot.getAsJsonObject("result");
+                                if (albData.has("volumes") && albData.get("volumes").isJsonArray()) {
+                                    JsonArray vols = albData.getAsJsonArray("volumes");
+                                    for (int vi = 0; vi < vols.size(); ++vi) {
+                                        if (!vols.get(vi).isJsonArray()) continue;
+                                        JsonArray volTracks = vols.get(vi).getAsJsonArray();
+                                        for (int ti = 0; ti < volTracks.size(); ++ti) {
+                                            if (volTracks.get(ti).isJsonObject()) {
+                                                LyricsManager.appendUniqueYandexTrack(collected, seenIds, volTracks.get(ti).getAsJsonObject());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            if (!LyricsManager.hasPlausibleYandexTrack(collected, trackName, artistName) && artistName != null && !artistName.isBlank() && fetchId == this.currentFetchId.get()) {
+                String bestArtistId = null;
+                double bestArtistScore = 0.70;
+                if ("artist".equals(bestType) && bestResult != null && bestResult.has("id") && bestResult.get("id").isJsonPrimitive() && bestResult.has("name") && bestResult.get("name").isJsonPrimitive()) {
+                    double sim = LyricsConsensusEngine.computeArtistSimilarity(artistName, bestResult.get("name").getAsString());
+                    if (sim >= bestArtistScore) {
+                        bestArtistScore = sim;
+                        bestArtistId = bestResult.get("id").getAsString().trim();
+                    }
+                }
+                if (allRes.has("artists") && allRes.get("artists").isJsonObject()) {
+                    JsonObject artsObj = allRes.getAsJsonObject("artists");
+                    if (artsObj.has("results") && artsObj.get("results").isJsonArray()) {
+                        JsonArray arts = artsObj.getAsJsonArray("results");
+                        int artCap = Math.min(4, arts.size());
+                        for (int i = 0; i < artCap; ++i) {
+                            if (!arts.get(i).isJsonObject()) continue;
+                            JsonObject ao = arts.get(i).getAsJsonObject();
+                            if (ao.has("id") && ao.get("id").isJsonPrimitive() && ao.has("name") && ao.get("name").isJsonPrimitive()) {
+                                double sim = LyricsConsensusEngine.computeArtistSimilarity(artistName, ao.get("name").getAsString());
+                                if (sim >= bestArtistScore) {
+                                    bestArtistScore = sim;
+                                    bestArtistId = ao.get("id").getAsString().trim();
+                                }
+                            }
+                        }
+                    }
+                }
+                if (bestArtistId != null && !bestArtistId.isEmpty() && fetchId == this.currentFetchId.get()) {
+                    String artUrl = "https://api.music.yandex.net/artists/" + URLEncoder.encode(bestArtistId, StandardCharsets.UTF_8) + "/tracks?page=0&pageSize=30";
+                    String artResp = this.httpGetWithRetry(artUrl, headers, 2400, 2, fetchId);
+                    if (artResp != null && fetchId == this.currentFetchId.get()) {
+                        try {
+                            JsonElement artEl = JsonParser.parseString(artResp);
+                            if (artEl != null && artEl.isJsonObject()) {
+                                JsonObject artRoot = artEl.getAsJsonObject();
+                                if (artRoot.has("result") && artRoot.get("result").isJsonObject()) {
+                                    JsonObject artData = artRoot.getAsJsonObject("result");
+                                    if (artData.has("tracks") && artData.get("tracks").isJsonArray()) {
+                                        JsonArray trs = artData.getAsJsonArray("tracks");
+                                        for (int ti = 0; ti < trs.size(); ++ti) {
+                                            if (trs.get(ti).isJsonObject()) {
+                                                LyricsManager.appendUniqueYandexTrack(collected, seenIds, trs.get(ti).getAsJsonObject());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return collected;
+    }
+
     private FetchResult queryYandexMusic(String trackName, String artistName, long durationSec, long fetchId) {
         if (fetchId != this.currentFetchId.get()) {
             return null;
         }
         try {
-            String searchResp;
-            String query = (artistName + " " + trackName).trim();
-            String searchUrl = "https://api.music.yandex.net/search?text=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&type=track&page=0";
             HashMap<String, String> headers = new HashMap<String, String>();
             headers.put("User-Agent", "Yandex-Music-API");
             headers.put("X-Yandex-Music-Client", "YandexMusicAndroid/24023621");
@@ -2670,33 +3020,11 @@ public class LyricsManager {
             if (!cleanToken.isEmpty()) {
                 headers.put("Authorization", "OAuth " + cleanToken);
             }
-            if ((searchResp = LyricsManager.httpGet(searchUrl, headers, 3500)) == null) {
+            JsonArray results = this.collectYandexCandidateTracks(trackName, artistName, headers, fetchId);
+            if (fetchId != this.currentFetchId.get() || results == null || results.isEmpty()) {
                 return null;
             }
-            if (fetchId != this.currentFetchId.get()) {
-                return null;
-            }
-            JsonElement searchEl = JsonParser.parseString((String)searchResp);
-            if (searchEl == null || !searchEl.isJsonObject()) {
-                return null;
-            }
-            JsonObject searchJson = searchEl.getAsJsonObject();
-            if (!searchJson.has("result") || !searchJson.get("result").isJsonObject()) {
-                return null;
-            }
-            JsonObject resultObj = searchJson.getAsJsonObject("result");
-            if (!resultObj.has("tracks") || !resultObj.get("tracks").isJsonObject()) {
-                return null;
-            }
-            JsonObject tracksObj = resultObj.getAsJsonObject("tracks");
-            if (!tracksObj.has("results") || !tracksObj.get("results").isJsonArray()) {
-                return null;
-            }
-            JsonArray results = tracksObj.getAsJsonArray("results");
-            if (results.isEmpty()) {
-                return null;
-            }
-            int limit = Math.min(results.size(), 8);
+            int limit = Math.min(results.size(), 30);
             ArrayList<JsonObject> rankedObjs = new ArrayList<JsonObject>();
             ArrayList<Double> rankedScores = new ArrayList<Double>();
             ArrayList<String> rankedTitles = new ArrayList<String>();
@@ -4228,7 +4556,7 @@ public class LyricsManager {
         long totalSpan = Math.max(1000L, endMs - startMs);
         long totalVocalDur = Math.max(500L, vocalEndMs - startMs);
         int wordCursor = 0;
-        boolean useExactWordSlices = words != null && words.size() >= chunks.size();
+        boolean useExactWordSlices = words != null && words.size() == wordCount && words.size() >= chunks.size();
         for (int k = 0; k < chunks.size(); ++k) {
             String chunkText = chunks.get(k);
             boolean isLast = (k == chunks.size() - 1);
@@ -4339,14 +4667,47 @@ public class LyricsManager {
         Matcher matcher = ENHANCED_WORD_PATTERN.matcher(rawText);
         int textOffset = 0;
         while (matcher.find()) {
+            if (words.isEmpty() && matcher.start() > 0) {
+                String leadingNorm = MULTI_SPACE_PATTERN.matcher(
+                    rawText.substring(0, matcher.start())
+                        .replace("\\n", " ")
+                        .replace(" \u002F\u002F ", ", ")
+                        .replace(" \u002F ", ", ")
+                ).replaceAll(" ").trim();
+                String cleanLeading = LyricLine.stripFormattingTags(leadingNorm).trim();
+                if (!cleanLeading.isEmpty()) {
+                    long firstMin = Long.parseLong(matcher.group(1));
+                    double firstSec = Double.parseDouble(matcher.group(2).replace(',', '.'));
+                    long firstTagTime = Math.max(0L, firstMin * 60000L + Math.round(firstSec * 1000.0) + offsetMs);
+                    long spanStart = lineStartMs;
+                    long spanEnd = Math.max(spanStart + 50L, firstTagTime);
+                    String[] leadTokens = MULTI_SPACE_PATTERN.split(cleanLeading);
+                    ArrayList<String> validLead = new ArrayList<String>(leadTokens.length);
+                    for (String lt : leadTokens) {
+                        if (!lt.isEmpty()) validLead.add(lt);
+                    }
+                    int count = validLead.size();
+                    for (int li = 0; li < count; ++li) {
+                        String lw = validLead.get(li);
+                        long ws = spanStart + (long)li * (spanEnd - spanStart) / (long)count;
+                        long we = li == count - 1 ? spanEnd : spanStart + (long)(li + 1) * (spanEnd - spanStart) / (long)count;
+                        we = Math.max(ws + 50L, we);
+                        int lStart = textOffset;
+                        int lEnd = lStart + lw.length();
+                        words.add(new LyricLine.Word(ws, we, lw, lStart, lEnd));
+                        explicitEnds.add(we);
+                        textOffset = lEnd + 1;
+                    }
+                }
+            }
             long min = Long.parseLong(matcher.group(1));
             double sec = Double.parseDouble(matcher.group(2).replace(',', '.'));
             long wordTime = Math.max(0L, min * 60000L + Math.round(sec * 1000.0) + offsetMs);
             String wordText = MULTI_SPACE_PATTERN.matcher(
                 matcher.group(3)
                     .replace("\\n", " ")
-                    .replace(" // ", ", ")
-                    .replace(" / ", ", ")
+                    .replace(" \u002F\u002F ", ", ")
+                    .replace(" \u002F ", ", ")
             ).replaceAll(" ").trim();
             String cleanWordText = LyricLine.stripFormattingTags(wordText).trim();
             if (!words.isEmpty() && explicitEnds.get(words.size() - 1) < 0L) {
@@ -4398,7 +4759,7 @@ public class LyricsManager {
         ArrayList<String> validLines = new ArrayList<String>();
         for (String l : rawLines) {
             String trimmed = l.trim();
-            if (trimmed.isEmpty() || trimmed.startsWith("[") || trimmed.endsWith("]")) continue;
+            if (trimmed.isEmpty() || (trimmed.startsWith("[") && trimmed.endsWith("]"))) continue;
             validLines.add(trimmed);
         }
         if (validLines.isEmpty()) {

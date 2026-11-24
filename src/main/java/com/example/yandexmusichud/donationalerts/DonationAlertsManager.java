@@ -178,12 +178,14 @@ public class DonationAlertsManager {
     private void pollSafe() {
         if (this.closed || !HudConfig.INSTANCE.daEnabled) {
             this.status = Status.DISCONNECTED;
+            closeSocket();
             return;
         }
         String raw = HudConfig.INSTANCE.daToken != null ? HudConfig.INSTANCE.daToken.trim() : "";
         String token = sanitizeToken(raw);
         if (token.isEmpty()) {
             this.status = Status.DISCONNECTED;
+            closeSocket();
             return;
         }
 
@@ -465,9 +467,8 @@ public class DonationAlertsManager {
                         this.status = Status.CONNECTING;
                     }
                 } else {
-                    if (!rawToken.startsWith("eyJ")) {
-                        this.resolvedBearerToken = "";
-                    }
+                    this.resolvedBearerToken = "";
+                    closeSocket();
                     this.status = Status.ERROR;
                     this.lastErrorMessage = "\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u0442\u043e\u043a\u0435\u043d (401)";
                 }
@@ -676,32 +677,38 @@ public class DonationAlertsManager {
     }
 
     private void handleCentrifugoMessage(HttpClient client, WebSocket ws, String text, long uid, String bearer) {
-        try {
-            JsonElement parsed = JsonParser.parseString(text);
-            if (!parsed.isJsonObject()) {
-                return;
-            }
-            JsonObject json = parsed.getAsJsonObject();
-            if (json.has("id") && json.get("id").isJsonPrimitive() && json.get("id").getAsInt() == 1) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        String[] frames = text.split("\\r?\\n");
+        for (String frame : frames) {
+            String trimmed = frame.trim();
+            if (trimmed.isEmpty()) continue;
+            try {
+                JsonElement parsed = JsonParser.parseString(trimmed);
+                if (!parsed.isJsonObject()) continue;
+                JsonObject json = parsed.getAsJsonObject();
+                if (json.has("id") && json.get("id").isJsonPrimitive() && json.get("id").getAsInt() == 1) {
+                    if (json.has("result") && json.get("result").isJsonObject()) {
+                        JsonObject resObj = json.getAsJsonObject("result");
+                        if (resObj.has("client") && resObj.get("client").isJsonPrimitive()) {
+                            String clientId = resObj.get("client").getAsString();
+                            subscribeCentrifugoChannel(client, ws, bearer, uid, clientId);
+                        }
+                    }
+                }
                 if (json.has("result") && json.get("result").isJsonObject()) {
-                    JsonObject resObj = json.getAsJsonObject("result");
-                    if (resObj.has("client") && resObj.get("client").isJsonPrimitive()) {
-                        String clientId = resObj.get("client").getAsString();
-                        subscribeCentrifugoChannel(client, ws, bearer, uid, clientId);
+                    JsonObject res = json.getAsJsonObject("result");
+                    if (res.has("data") && res.get("data").isJsonObject()) {
+                        JsonObject d = res.getAsJsonObject("data");
+                        if (d.has("data") && d.get("data").isJsonObject()) {
+                            JsonObject don = d.getAsJsonObject("data");
+                            handleSingleDonationObject(don);
+                        }
                     }
                 }
-            }
-            if (json.has("result") && json.get("result").isJsonObject()) {
-                JsonObject res = json.getAsJsonObject("result");
-                if (res.has("data") && res.get("data").isJsonObject()) {
-                    JsonObject d = res.getAsJsonObject("data");
-                    if (d.has("data") && d.get("data").isJsonObject()) {
-                        JsonObject don = d.getAsJsonObject("data");
-                        handleSingleDonationObject(don);
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {}
+        }
     }
 
     private void handleSingleDonationObject(JsonObject obj) {
@@ -836,6 +843,9 @@ public class DonationAlertsManager {
 
     public void triggerDonationAlert(DonationAlertEvent event, boolean force) {
         if (event == null) return;
+        if (!force && (!HudConfig.INSTANCE.daEnabled || !HudConfig.INSTANCE.daAlertsInHud)) {
+            return;
+        }
         if (!force && HudConfig.INSTANCE.daMinAmountAlert > 0 && event.getAmount() < (double)HudConfig.INSTANCE.daMinAmountAlert) {
             return;
         }

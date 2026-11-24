@@ -43,11 +43,12 @@ public class HelperProcessManager {
     private Process duckHelperProcess;
     private OutputStream duckHelperStdin;
     private final Object dropMonitorLock = new Object();
-    private Process dropMonitorProcess;
+    private volatile Process dropMonitorProcess;
     private OutputStream dropMonitorStdin;
     private Thread dropMonitorReaderThread;
     private volatile long lastDropNeedMs = 0L;
     private volatile long lastDropLaunchAttemptMs = 0L;
+    private volatile long lastDropCloseAttemptMs = 0L;
     private volatile float lastSentDuckFactor = 1.0f;
     private double linuxBaseVolume = -1.0;
     private int macSpotifyBaseVol = -1;
@@ -341,7 +342,10 @@ public class HelperProcessManager {
             try {
                 List<String> testCmd = new ArrayList<>(prefix);
                 testCmd.add("--version");
-                Process p = new ProcessBuilder(testCmd).redirectErrorStream(true).start();
+                Process p = new ProcessBuilder(testCmd)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
                 boolean finished = p.waitFor(350, TimeUnit.MILLISECONDS);
                 if (finished && p.exitValue() == 0) {
                     this.cachedPlayerctlPrefix = prefix;
@@ -584,7 +588,11 @@ public class HelperProcessManager {
         try {
             List<String> cmd = new ArrayList<>(this.resolvePlayerctlPrefix());
             cmd.add(action);
-            new ProcessBuilder(cmd).start();
+            Process p = new ProcessBuilder(cmd)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+            p.getOutputStream().close();
         } catch (Exception ignored) {}
     }
 
@@ -600,7 +608,11 @@ public class HelperProcessManager {
         };
         for (String c : candidates) {
             try {
-                Process p = new ProcessBuilder(c, "--help").start();
+                Process p = new ProcessBuilder(c, "--help")
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+                p.getOutputStream().close();
                 boolean ok = p.waitFor(300, TimeUnit.MILLISECONDS);
                 if (ok && p.exitValue() == 0) {
                     this.cachedNowPlayingCliPath = c;
@@ -800,13 +812,13 @@ public class HelperProcessManager {
             long posMs = 0L;
             if (parts.length > 5) {
                 try {
-                    posMs = Math.max(0L, (long)(Double.parseDouble(parts[5].trim()) * 1000.0));
+                    posMs = Math.max(0L, (long)(Double.parseDouble(parts[5].trim().replace(',', '.')) * 1000.0));
                 } catch (Exception ignored) {}
             }
             long durMs = 0L;
             if (parts.length > 6) {
                 try {
-                    durMs = Math.max(0L, (long)(Double.parseDouble(parts[6].trim()) * 1000.0));
+                    durMs = Math.max(0L, (long)(Double.parseDouble(parts[6].trim().replace(',', '.')) * 1000.0));
                 } catch (Exception ignored) {}
             }
             String artUrl = parts.length > 7 ? parts[7].trim() : "";
@@ -864,7 +876,11 @@ public class HelperProcessManager {
             String cli = this.resolveNowPlayingCli();
             if (cli != null) {
                 String cliAction = action.equals("playpause") ? "togglePlayPause" : (action.equals("next") ? "next" : "previous");
-                new ProcessBuilder(cli, cliAction).start();
+                Process p = new ProcessBuilder(cli, cliAction)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+                p.getOutputStream().close();
                 return;
             }
             String appCmd = action.equals("playpause") ? "playpause" : (action.equals("next") ? "next track" : "previous track");
@@ -877,7 +893,11 @@ public class HelperProcessManager {
                 + "else if isMusic then\n"
                 + "    tell application \"Music\" to " + appCmd + "\n"
                 + "end if";
-            new ProcessBuilder("/usr/bin/osascript", "-e", script).start();
+            Process p = new ProcessBuilder("/usr/bin/osascript", "-e", script)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+            p.getOutputStream().close();
         } catch (Exception ignored) {}
     }
 
@@ -965,7 +985,7 @@ public class HelperProcessManager {
                         getCmd.add("volume");
                         String cur = runCommandWithTimeout(getCmd, 300L);
                         if (cur != null && !cur.isEmpty()) {
-                            this.linuxBaseVolume = Math.max(0.0, Math.min(1.5, Double.parseDouble(cur.trim())));
+                            this.linuxBaseVolume = Math.max(0.0, Math.min(1.5, Double.parseDouble(cur.trim().replace(',', '.'))));
                         }
                     }
                     if (this.linuxBaseVolume > 0.0) {
@@ -1055,7 +1075,8 @@ public class HelperProcessManager {
         } else {
             boolean featureOff = com.example.yandexmusichud.config.HudConfig.INSTANCE == null
                 || !com.example.yandexmusichud.config.HudConfig.INSTANCE.subtitlesDropReactionEnabled;
-            if ((featureOff || now - this.lastDropNeedMs > 8000L) && this.dropMonitorProcess != null) {
+            if ((featureOff || now - this.lastDropNeedMs > 8000L) && this.dropMonitorProcess != null && now - this.lastDropCloseAttemptMs >= 2000L) {
+                this.lastDropCloseAttemptMs = now;
                 try {
                     this.duckExecutor.execute(this::closeDropMonitor);
                 } catch (Exception ignored) {}

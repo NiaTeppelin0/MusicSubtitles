@@ -529,7 +529,7 @@ implements ClientModInitializer {
                         }
                     }
                 }
-                if (MusicHudRenderer.lastCancelBtnVisible) {
+                if (!(scr instanceof HudEditScreen) && MusicHudRenderer.lastCancelBtnVisible) {
                     if (click.comp_4800() != null && click.comp_4800().comp_4801() == 0) {
                         double mx = click.comp_4798();
                         double my = click.comp_4799();
@@ -574,7 +574,8 @@ implements ClientModInitializer {
                 if (HudConfig.INSTANCE.promptYandexMusicOnStartup && !com.example.yandexmusichud.hud.YandexMusicSettingsScreen.hasPromptedStartup) {
                     com.example.yandexmusichud.hud.YandexMusicSettingsScreen.hasPromptedStartup = true;
                     client.method_1507((class_437)new com.example.yandexmusichud.hud.YandexMusicSettingsScreen(client.field_1755));
-                } else if (!HudConfig.INSTANCE.initialSetupCompleted && !HudConfig.INSTANCE.showIntroSplash) {
+                } else if (!HudConfig.INSTANCE.initialSetupCompleted && !com.example.yandexmusichud.hud.InitialSetupScreen.hasPromptedStartup) {
+                    com.example.yandexmusichud.hud.InitialSetupScreen.hasPromptedStartup = true;
                     client.method_1507((class_437)new com.example.yandexmusichud.hud.InitialSetupScreen(client.field_1755));
                 }
             }

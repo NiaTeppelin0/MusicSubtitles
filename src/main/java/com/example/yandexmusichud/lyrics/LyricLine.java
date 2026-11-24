@@ -149,7 +149,7 @@ public class LyricLine {
                 }
             } else if ((input.charAt(i) == '&' || input.charAt(i) == '\u00a7') && i + 1 < len) {
                 char code = Character.toLowerCase(input.charAt(i + 1));
-                if ("0123456789abcdefkr".indexOf(code) != -1) {
+                if ("0123456789abcdefklmnor".indexOf(code) != -1) {
                     currentColor = switch (code) {
                         case '0' -> 0x000000;
                         case '1' -> 0x0000AA;
@@ -167,6 +167,7 @@ public class LyricLine {
                         case 'd' -> 0xFF55FF;
                         case 'e' -> 0xFFFF55;
                         case 'f' -> 0xFFFFFF;
+                        case 'k', 'l', 'm', 'n', 'o' -> currentColor;
                         default -> -1;
                     };
                     i += 2;
@@ -781,7 +782,7 @@ public class LyricLine {
     }
 
     public float getLineAnimationOffsetY(long trackPosMs, String animMode, float maxFallDist) {
-        if (this.rawText != null && this.rawText.contains("<anim:miside>")) {
+        if (this.hasMisideAnim()) {
             animMode = "MISIDE_FALL";
         }
         if (animMode == null || !"MISIDE_FALL".equalsIgnoreCase(animMode)) {
@@ -799,7 +800,7 @@ public class LyricLine {
     }
 
     public float getLineAnimationTiltX(long trackPosMs, String animMode) {
-        if (this.rawText != null && this.rawText.contains("<anim:miside>")) {
+        if (this.hasMisideAnim()) {
             animMode = "MISIDE_FALL";
         }
         if (animMode == null || !"MISIDE_FALL".equalsIgnoreCase(animMode)) {
@@ -1045,7 +1046,7 @@ public class LyricLine {
                 return dimAlpha << 24 | baseRgb & 0xFFFFFF;
             }
             case "WAVE_FLOAT": {
-                float hue = ((float)systemTimeMs / 2800.0f + (float)charIndex * 0.045f) % 1.0f;
+                float hue = (float)(((double)Math.floorMod(systemTimeMs, 2800L) / 2800.0 + (double)charIndex * 0.045) % 1.0);
                 int rgb = class_3532.method_15369((float)hue, (float)0.62f, (float)1.0f);
                 return alphaInt << 24 | rgb & 0xFFFFFF;
             }

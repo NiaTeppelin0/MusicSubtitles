@@ -96,6 +96,9 @@ public class NowPlayingClient {
             if (synced != null && synced.isActive()) {
                 this.connected = true;
                 this.backoffMs = 100;
+                this.lastCoverHash = null;
+                this.lastCoverETag = null;
+                PulseSyncClient.INSTANCE.invalidateCoverCache();
                 this.currentState.set(synced);
                 com.example.yandexmusichud.local.LocalMusicPlayer.getInstance().syncToTrack(synced);
                 LocalMusicPlayer.getInstance().pollState(this.coverManager);
@@ -107,6 +110,9 @@ public class NowPlayingClient {
         if (localState != null && localState.isActive()) {
             this.connected = true;
             this.backoffMs = localState.isPlaying() ? Math.max(150, HudConfig.INSTANCE.pollIntervalMs) : Math.max(500, HudConfig.INSTANCE.pollIntervalMs);
+            this.lastCoverHash = null;
+            this.lastCoverETag = null;
+            PulseSyncClient.INSTANCE.invalidateCoverCache();
             this.currentState.set(localState);
             this.scheduleNextPoll(this.backoffMs);
             return;
@@ -118,6 +124,8 @@ public class NowPlayingClient {
         if (pulseState != null && pulseState.isActive() && pulseState.isPlaying()) {
             this.connected = true;
             this.backoffMs = Math.max(150, HudConfig.INSTANCE.pollIntervalMs);
+            this.lastCoverHash = null;
+            this.lastCoverETag = null;
             this.currentState.set(pulseState);
             this.scheduleNextPoll(this.backoffMs);
             return;
@@ -161,8 +169,8 @@ public class NowPlayingClient {
                     String status = this.getStringOrDefault(json, "status", "stopped");
                     boolean isPlaying = "playing".equalsIgnoreCase(status);
                     this.backoffMs = isPlaying ? Math.max(150, HudConfig.INSTANCE.pollIntervalMs) : Math.max(500, HudConfig.INSTANCE.pollIntervalMs);
-                    long posMs = this.getLongOrDefault(json, "positionMs", 0L);
-                    long durMs = this.getLongOrDefault(json, "durationMs", 0L);
+                    long posMs = Math.max(0L, this.getLongOrDefault(json, "positionMs", 0L));
+                    long durMs = Math.max(0L, this.getLongOrDefault(json, "durationMs", 0L));
                     String coverHash = this.getStringOrDefault(json, "coverHash", null);
                     String rawPlatform = this.getStringOrDefault(json, "platform", null);
                     String detected = TrackState.detectPlatform(rawTitle, rawArtist, album);

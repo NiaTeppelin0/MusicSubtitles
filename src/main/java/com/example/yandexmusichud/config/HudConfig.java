@@ -36,17 +36,17 @@ public class HudConfig {
     }
     public boolean enabled = true;
     public String hudStyle = "MINIMAL_DARK";
-    public double hudPositionX = 0.98;
-    public double hudPositionY = 0.02;
+    public double hudPositionX = 0.8958333333333334;
+    public double hudPositionY = 0.11481481481481481;
     public int configDockSide = 0;
     public boolean cleanSettingsUi = true;
     public String activeProfileName = "\u041e\u0441\u043d\u043e\u0432\u043d\u043e\u0439";
     public int configBackgroundColor = 0x0A0D14;
-    public String anchor = "TOP_RIGHT";
+    public String anchor = "CUSTOM";
     public float hudScale = 1.0f;
     public int hudBackgroundColor = 0x0A0D14;
-    public float hudBackgroundAlpha = 0.88f;
-    public int cornerRadius = 10;
+    public float hudBackgroundAlpha = 0.87222224f;
+    public int cornerRadius = 0;
     public boolean showProgressBar = true;
     public int progressBarColor = -13312;
     public int progressBarHeight = 2;
@@ -61,19 +61,19 @@ public class HudConfig {
     public boolean pulseSyncIntegration = true;
     public int pulseSyncPort = 2007;
     public boolean subtitlesEnabled = true;
-    public String subtitlesMode = "WORLD_3D";
-    public float subtitlesScale = 1.0f;
-    public float subtitlesDistance = 2.8f;
+    public String subtitlesMode = "WORLD_FOLLOW";
+    public float subtitlesScale = 2.2516448f;
+    public float subtitlesDistance = 12.0f;
     public int subtitlesColor = -1;
     public boolean subtitlesBgEnabled = false;
-    public boolean subtitlesSeeThrough = false;
+    public boolean subtitlesSeeThrough = true;
     public int subtitlesBgColor = 0x11111E;
     public float subtitlesBgAlpha = 0.6f;
     public int subtitlesBgRadius = 4;
     public boolean subtitlesTextShadow = true;
     public int subtitlesOffsetMs = 0;
     public boolean subtitlesVisibleInF1 = true;
-    public String subtitlesAnimation = "KARAOKE_BOUNCE";
+    public String subtitlesAnimation = "KARAOKE_SHAKE";
     public boolean subtitlesOneWordMode = false;
     public int subtitlesActiveColor = -10496;
     public String subtitlesFont = "minecraft:default";
@@ -94,34 +94,34 @@ public class HudConfig {
     public float subtitlesChromaStrength = 2.0f;
     public float subtitlesBlurStrength = 1.0f;
     public boolean subtitlesEmphasisEnabled = true;
-    public int subtitlesEmphasisColor = 0x38BDF8;
-    public String subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+    public int subtitlesEmphasisColor = 0xF5BC00;
+    public String subtitlesEmphasisStyle = "SCALE_POP";
     public boolean subtitlesDropReactionEnabled = true;
     public int subtitlesDropColor = 0xFF2E63;
-    public float subtitlesDropSensitivity = 0.55f;
-    public String subtitlesDropStyle = "PULSE_SHAKE";
+    public float subtitlesDropSensitivity = 0.70428574f;
+    public String subtitlesDropStyle = "COLOR_GLOW";
     public boolean showIntroSplash = true;
-    public String hudSize = "LARGE";
-    public boolean showEqualizer = true;
-    public boolean beatBounce = true;
+    public String hudSize = "COMPACT";
+    public boolean showEqualizer = false;
+    public boolean beatBounce = false;
     public boolean hudMiniKaraoke = true;
     public double sub2DPositionX = 0.5;
-    public double sub2DPositionY = 0.82;
-    public float localMusicVolume = 0.8f;
+    public double sub2DPositionY = 0.8462962962962963;
+    public float localMusicVolume = 0.42948717f;
     public boolean localMusicShuffle = false;
     public boolean localMusicRepeat = false;
-    public boolean sprintWordsEnabled = true;
-    public float sprintWordsDistance = 3.5f;
+    public boolean sprintWordsEnabled = false;
+    public float sprintWordsDistance = 12.0f;
     public float sprintWordsHeight = 0.0f;
     public float sprintWordsSpread = 0.35f;
     public int sprintWordsChunkSize = 2;
-    public int sprintWordsTrailLength = 5;
+    public int sprintWordsTrailLength = 8;
     public boolean showHelpInspector = true;
     public int radialLastSelectedIndex = 0;
-    public boolean smartDuckingEnabled = true;
-    public boolean audioAnalysisEnabled = true;
-    public boolean liveSubtitlesEnabled = true;
-    public boolean liveWordByWord = true;
+    public boolean smartDuckingEnabled = false;
+    public boolean audioAnalysisEnabled = false;
+    public boolean liveSubtitlesEnabled = false;
+    public boolean liveWordByWord = false;
     public String liveSttEngine = "AUTO";
     public String googleSpeechApiKey = "";
     public String yandexMusicToken = "";
@@ -132,11 +132,11 @@ public class HudConfig {
     public boolean twitchShowRewards = true;
     public boolean twitchShowBits = true;
     public boolean twitchPlaySound = true;
-    public int twitchToastDurationSeconds = 5;
+    public int twitchToastDurationSeconds = 8;
     public String twitchToastPosition = "TOP";
     public boolean twitchAutoCommandEnabled = false;
-    public boolean playerNametagBadge = true;
-    public boolean showOwnNametagBadge = true;
+    public boolean playerNametagBadge = false;
+    public boolean showOwnNametagBadge = false;
     public boolean tabBadgeEnabled = true;
     public String relayServerUrl = "ws://5.83.140.251:25766";
     public boolean relayServerEnabled = true;
@@ -149,7 +149,7 @@ public class HudConfig {
     public int daMinAmountAlert = 0;
     public boolean hasSeenTutorial = false;
     public boolean initialSetupCompleted = false;
-    public String musicSourcePreset = "ALL";
+    public String musicSourcePreset = "YANDEX";
     public boolean promptYandexMusicOnStartup = true;
     public String lastSeenChangelogVersion = "";
     public Map<String, Integer> trackOffsets = new ConcurrentHashMap<String, Integer>();
@@ -184,15 +184,70 @@ public class HudConfig {
                     HudConfig.INSTANCE.hudStyle = "MINIMAL_DARK";
                 }
                 if (HudConfig.INSTANCE.anchor == null || HudConfig.INSTANCE.anchor.isEmpty()) {
-                    HudConfig.INSTANCE.anchor = "TOP_RIGHT";
+                    HudConfig.INSTANCE.anchor = "CUSTOM";
                 }
+                if (HudConfig.INSTANCE.hudDisplayType == null || HudConfig.INSTANCE.hudDisplayType.isBlank()) {
+                    HudConfig.INSTANCE.hudDisplayType = "ALWAYS";
+                }
+                if (HudConfig.INSTANCE.customBackgroundFile == null) {
+                    HudConfig.INSTANCE.customBackgroundFile = "";
+                }
+                if (HudConfig.INSTANCE.subtitlesMode == null || HudConfig.INSTANCE.subtitlesMode.isBlank()) {
+                    HudConfig.INSTANCE.subtitlesMode = "WORLD_FOLLOW";
+                }
+                if (HudConfig.INSTANCE.subtitlesAnimation == null || HudConfig.INSTANCE.subtitlesAnimation.isBlank()) {
+                    HudConfig.INSTANCE.subtitlesAnimation = "KARAOKE_SHAKE";
+                }
+                if (HudConfig.INSTANCE.subtitlesFont == null || HudConfig.INSTANCE.subtitlesFont.isBlank()) {
+                    HudConfig.INSTANCE.subtitlesFont = "minecraft:default";
+                }
+                if (HudConfig.INSTANCE.hudSize == null || HudConfig.INSTANCE.hudSize.isBlank()) {
+                    HudConfig.INSTANCE.hudSize = "COMPACT";
+                }
+                if (HudConfig.INSTANCE.twitchChannel == null) {
+                    HudConfig.INSTANCE.twitchChannel = "";
+                }
+                if (HudConfig.INSTANCE.twitchToastPosition == null || HudConfig.INSTANCE.twitchToastPosition.isBlank()) {
+                    HudConfig.INSTANCE.twitchToastPosition = "TOP";
+                }
+                if (HudConfig.INSTANCE.relayServerUrl == null || HudConfig.INSTANCE.relayServerUrl.isBlank()) {
+                    HudConfig.INSTANCE.relayServerUrl = "ws://5.83.140.251:25766";
+                }
+                if (HudConfig.INSTANCE.twitchAutoCommand == null || HudConfig.INSTANCE.twitchAutoCommand.isBlank()) {
+                    HudConfig.INSTANCE.twitchAutoCommand = "/stream live";
+                }
+                if (HudConfig.INSTANCE.daToken == null) {
+                    HudConfig.INSTANCE.daToken = "";
+                }
+                if (HudConfig.INSTANCE.musicSourcePreset == null || HudConfig.INSTANCE.musicSourcePreset.isBlank()) {
+                    HudConfig.INSTANCE.musicSourcePreset = "YANDEX";
+                }
+                if (HudConfig.INSTANCE.lastSeenChangelogVersion == null) {
+                    HudConfig.INSTANCE.lastSeenChangelogVersion = "";
+                }
+                if (Double.isNaN(HudConfig.INSTANCE.hudPositionX) || Double.isInfinite(HudConfig.INSTANCE.hudPositionX)) {
+                    HudConfig.INSTANCE.hudPositionX = 0.8958333333333334;
+                }
+                if (Double.isNaN(HudConfig.INSTANCE.hudPositionY) || Double.isInfinite(HudConfig.INSTANCE.hudPositionY)) {
+                    HudConfig.INSTANCE.hudPositionY = 0.11481481481481481;
+                }
+                if (Double.isNaN(HudConfig.INSTANCE.sub2DPositionX) || Double.isInfinite(HudConfig.INSTANCE.sub2DPositionX)) {
+                    HudConfig.INSTANCE.sub2DPositionX = 0.5;
+                }
+                if (Double.isNaN(HudConfig.INSTANCE.sub2DPositionY) || Double.isInfinite(HudConfig.INSTANCE.sub2DPositionY)) {
+                    HudConfig.INSTANCE.sub2DPositionY = 0.8462962962962963;
+                }
+                if (Float.isNaN(HudConfig.INSTANCE.localMusicVolume) || Float.isInfinite(HudConfig.INSTANCE.localMusicVolume)) {
+                    HudConfig.INSTANCE.localMusicVolume = 0.42948717f;
+                }
+                HudConfig.INSTANCE.localMusicVolume = Math.max(0.0f, Math.min(1.0f, HudConfig.INSTANCE.localMusicVolume));
                 if (HudConfig.INSTANCE.activeProfileName == null || HudConfig.INSTANCE.activeProfileName.isBlank()) {
                     HudConfig.INSTANCE.activeProfileName = SettingsProfileManager.DEFAULT_PROFILE_NAME;
                 }
                 if (HudConfig.INSTANCE.hudBackgroundColor == 1710638 && HudConfig.INSTANCE.cornerRadius == 0) {
                     HudConfig.INSTANCE.hudBackgroundColor = 0x0A0D14;
-                    HudConfig.INSTANCE.hudBackgroundAlpha = 0.88f;
-                    HudConfig.INSTANCE.cornerRadius = 10;
+                    HudConfig.INSTANCE.hudBackgroundAlpha = 0.87222224f;
+                    HudConfig.INSTANCE.cornerRadius = 0;
                 }
                 if (HudConfig.INSTANCE.configBackgroundColor == 0x0D0F18) {
                     HudConfig.INSTANCE.configBackgroundColor = 0x0A0D14;
@@ -217,6 +272,8 @@ public class HudConfig {
                 }
                 if (HudConfig.INSTANCE.yandexMusicToken != null) {
                     HudConfig.INSTANCE.yandexMusicToken = com.example.yandexmusichud.hud.YandexMusicSettingsScreen.sanitizeToken(HudConfig.INSTANCE.yandexMusicToken);
+                } else {
+                    HudConfig.INSTANCE.yandexMusicToken = "";
                 }
                 if (HudConfig.INSTANCE.yandexSignKey == null) {
                     HudConfig.INSTANCE.yandexSignKey = "";
@@ -264,13 +321,13 @@ public class HudConfig {
                     HudConfig.INSTANCE.subtitlesBlurStrength = 1.0f;
                 }
                 if (HudConfig.INSTANCE.subtitlesEmphasisStyle == null || HudConfig.INSTANCE.subtitlesEmphasisStyle.isBlank()) {
-                    HudConfig.INSTANCE.subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+                    HudConfig.INSTANCE.subtitlesEmphasisStyle = "SCALE_POP";
                 }
                 if (HudConfig.INSTANCE.subtitlesDropStyle == null || HudConfig.INSTANCE.subtitlesDropStyle.isBlank()) {
-                    HudConfig.INSTANCE.subtitlesDropStyle = "PULSE_SHAKE";
+                    HudConfig.INSTANCE.subtitlesDropStyle = "COLOR_GLOW";
                 }
                 if (Float.isNaN(HudConfig.INSTANCE.subtitlesDropSensitivity) || Float.isInfinite(HudConfig.INSTANCE.subtitlesDropSensitivity) || HudConfig.INSTANCE.subtitlesDropSensitivity <= 0.0f) {
-                    HudConfig.INSTANCE.subtitlesDropSensitivity = 0.55f;
+                    HudConfig.INSTANCE.subtitlesDropSensitivity = 0.70428574f;
                 }
                 HudConfig.INSTANCE.subtitlesDropSensitivity = Math.max(0.10f, Math.min(1.0f, HudConfig.INSTANCE.subtitlesDropSensitivity));
             }
@@ -490,15 +547,17 @@ public class HudConfig {
     }
 
     public void resetToDefault() {
+        this.enabled = true;
         this.hudStyle = "MINIMAL_DARK";
-        this.hudPositionX = 0.98;
-        this.hudPositionY = 0.02;
-        this.anchor = "TOP_RIGHT";
+        this.hudPositionX = 0.8958333333333334;
+        this.hudPositionY = 0.11481481481481481;
+        this.configDockSide = 0;
+        this.anchor = "CUSTOM";
         this.configBackgroundColor = 0x0A0D14;
         this.hudScale = 1.0f;
         this.hudBackgroundColor = 0x0A0D14;
-        this.hudBackgroundAlpha = 0.88f;
-        this.cornerRadius = 10;
+        this.hudBackgroundAlpha = 0.87222224f;
+        this.cornerRadius = 0;
         this.showProgressBar = true;
         this.progressBarColor = -13312;
         this.progressBarHeight = 2;
@@ -508,40 +567,54 @@ public class HudConfig {
         this.customBackgroundFile = "";
         this.customBackgroundAlpha = 1.0f;
         this.pollIntervalMs = 300;
+        this.hideDelaySeconds = 5;
         this.subtitlesEnabled = true;
-        this.subtitlesMode = "WORLD_3D";
-        this.subtitlesScale = 1.0f;
-        this.subtitlesDistance = 2.8f;
+        this.subtitlesMode = "WORLD_FOLLOW";
+        this.subtitlesScale = 2.2516448f;
+        this.subtitlesDistance = 12.0f;
         this.subtitlesColor = -1;
         this.subtitlesBgEnabled = false;
-        this.subtitlesSeeThrough = false;
+        this.subtitlesSeeThrough = true;
         this.subtitlesBgColor = 0x11111E;
         this.subtitlesBgAlpha = 0.6f;
         this.subtitlesBgRadius = 4;
         this.subtitlesTextShadow = true;
         this.subtitlesOffsetMs = 0;
+        this.subtitlesVisibleInF1 = true;
+        this.subtitlesAnimation = "KARAOKE_SHAKE";
+        this.subtitlesOneWordMode = false;
+        this.subtitlesActiveColor = -10496;
         this.subtitlesFont = "minecraft:default";
         this.subtitlesEmphasisEnabled = true;
-        this.subtitlesEmphasisColor = 0x38BDF8;
-        this.subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+        this.subtitlesEmphasisColor = 0xF5BC00;
+        this.subtitlesEmphasisStyle = "SCALE_POP";
         this.subtitlesDropReactionEnabled = true;
         this.subtitlesDropColor = 0xFF2E63;
-        this.subtitlesDropSensitivity = 0.55f;
-        this.subtitlesDropStyle = "PULSE_SHAKE";
-        this.hudSize = "LARGE";
-        this.showEqualizer = true;
-        this.beatBounce = true;
+        this.subtitlesDropSensitivity = 0.70428574f;
+        this.subtitlesDropStyle = "COLOR_GLOW";
+        this.hudSize = "COMPACT";
+        this.showEqualizer = false;
+        this.beatBounce = false;
         this.hudMiniKaraoke = true;
         this.sub2DPositionX = 0.5;
-        this.sub2DPositionY = 0.82;
-        this.sprintWordsEnabled = true;
-        this.sprintWordsDistance = 3.5f;
+        this.sub2DPositionY = 0.8462962962962963;
+        this.localMusicVolume = 0.42948717f;
+        this.sprintWordsEnabled = false;
+        this.sprintWordsDistance = 12.0f;
         this.sprintWordsHeight = 0.0f;
         this.sprintWordsSpread = 0.35f;
         this.sprintWordsChunkSize = 2;
-        this.sprintWordsTrailLength = 5;
+        this.sprintWordsTrailLength = 8;
         this.radialLastSelectedIndex = 0;
-        this.smartDuckingEnabled = true;
+        this.smartDuckingEnabled = false;
+        this.audioAnalysisEnabled = false;
+        this.liveSubtitlesEnabled = false;
+        this.liveWordByWord = false;
+        this.twitchToastDurationSeconds = 8;
+        this.playerNametagBadge = false;
+        this.showOwnNametagBadge = false;
+        this.tabBadgeEnabled = true;
+        this.musicSourcePreset = "YANDEX";
     }
 }
 

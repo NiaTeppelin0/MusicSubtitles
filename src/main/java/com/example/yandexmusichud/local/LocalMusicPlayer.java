@@ -57,9 +57,9 @@ public class LocalMusicPlayer {
     private volatile long currentPositionOffsetMs = 0L;
     private volatile long pausedPositionMs = 0L;
     private Thread playbackThread = null;
-    private VolumeAudioDevice currentAudioDevice = null;
-    private SourceDataLine currentLine = null;
-    private Bitstream currentBitstream = null;
+    private volatile VolumeAudioDevice currentAudioDevice = null;
+    private volatile SourceDataLine currentLine = null;
+    private volatile Bitstream currentBitstream = null;
     private final Random random = new Random();
     private LocalMusicTrack lastReportedTrack = null;
     private String lastSyncedMissingKey = "";
@@ -223,8 +223,9 @@ public class LocalMusicPlayer {
 
     public void setVolume(float vol) {
         this.volume = Math.max(0.0f, Math.min(1.0f, vol));
-        if (this.currentAudioDevice != null) {
-            this.currentAudioDevice.setVolume(this.getEffectiveVolume());
+        VolumeAudioDevice dev = this.currentAudioDevice;
+        if (dev != null) {
+            dev.setVolume(this.getEffectiveVolume());
         }
         HudConfig.INSTANCE.localMusicVolume = this.volume;
         HudConfig.save();
@@ -655,7 +656,7 @@ public class LocalMusicPlayer {
 
         if (sessionId == this.playbackSessionId && this.isPlaying && !this.shouldStop && !Thread.currentThread().isInterrupted()) {
             long elapsedNs = System.nanoTime() - startNs;
-            boolean rapidExit = hadError ? (elapsedNs < 1_000_000_000L) : (elapsedNs < 300_000_000L);
+            boolean rapidExit = hadError ? (elapsedNs < 1_000_000_000L) : (startOffsetMs <= 0L && elapsedNs < 300_000_000L);
             if (rapidExit) {
                 ++this.consecutivePlaybackErrors;
                 if (this.consecutivePlaybackErrors >= 2 || (hadError && this.repeat)) {

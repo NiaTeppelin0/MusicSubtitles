@@ -311,7 +311,7 @@ public class SubtitleBubble {
             }
             return 0.0f;
         }
-        boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (this.line != null && this.line.rawText != null && this.line.rawText.contains("<anim:miside>"));
+        boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (this.line != null && this.line.hasMisideAnim());
         if (isMiside || this.isExplosionAnim()) {
             return 0.0f;
         }
@@ -372,7 +372,7 @@ public class SubtitleBubble {
             float fadeProgress = 1.0f - progress * progress * (3.0f - 2.0f * progress);
             return sysAlpha * Math.max(0.0f, Math.min(1.0f, fadeProgress));
         }
-        boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (this.line != null && this.line.rawText != null && this.line.rawText.contains("<anim:miside>"));
+        boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (this.line != null && this.line.hasMisideAnim());
         long lineSpan = (this.line != null && this.line.endMs > this.line.startMs) ? (this.line.endMs - this.line.startMs) : 1500L;
         long maxAge = isMiside ? 20000L : (this.isFastPaced ? Math.max(4500L, lineSpan + 2500L) : 12000L);
         long ageRemaining = maxAge - ageSystem;
@@ -443,7 +443,7 @@ public class SubtitleBubble {
         if (this.isLiveCaption) {
             return currentTimeMs - this.spawnSystemTimeMs > this.liveDurationMs;
         }
-        boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (this.line != null && this.line.rawText != null && this.line.rawText.contains("<anim:miside>"));
+        boolean isMiside = "MISIDE_FALL".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || "MISIDE".equalsIgnoreCase(HudConfig.INSTANCE.subtitlesAnimation) || (this.line != null && this.line.hasMisideAnim());
         if (isMiside && this.lastInteractionTimeMs > 0L && (currentTimeMs - this.lastInteractionTimeMs) < 4500L) {
             return false;
         }

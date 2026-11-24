@@ -25,6 +25,7 @@ import net.minecraft.class_442;
 import net.minecraft.class_6880;
 
 public class InitialSetupScreen extends class_437 {
+    public static boolean hasPromptedStartup = false;
     private final class_437 parent;
     private final Random random = new Random();
     private int currentStep = 0;
@@ -112,6 +113,11 @@ public class InitialSetupScreen extends class_437 {
                 mc.method_1507(new class_442());
             }
         }
+    }
+
+    @Override
+    public void method_25419() {
+        this.finishAndExit();
     }
 
     public boolean method_25404(class_11908 input) {
@@ -350,7 +356,7 @@ public class InitialSetupScreen extends class_437 {
                 HudConfig.INSTANCE.initialSetupCompleted = true;
                 HudConfig.save();
                 if (this.field_22787 != null) {
-                    this.field_22787.method_1507((class_437)new KeybindSetupScreen(this));
+                    this.field_22787.method_1507((class_437)new KeybindSetupScreen(this.parent));
                 }
                 return true;
             }
@@ -363,7 +369,7 @@ public class InitialSetupScreen extends class_437 {
                 HudConfig.INSTANCE.initialSetupCompleted = true;
                 HudConfig.save();
                 if (this.field_22787 != null) {
-                    this.field_22787.method_1507((class_437)new HudEditScreen(this));
+                    this.field_22787.method_1507((class_437)new HudEditScreen(this.parent));
                 }
                 return true;
             }

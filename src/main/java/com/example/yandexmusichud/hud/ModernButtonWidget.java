@@ -141,7 +141,8 @@ extends class_339 {
         String rawMsg = this.method_25369() != null ? this.method_25369().getString() : "";
         boolean hasOnToken = rawMsg.contains("§aВКЛ") || rawMsg.contains("ВКЛ") || rawMsg.contains("§a●");
         boolean hasOffToken = rawMsg.contains("§cВЫКЛ") || rawMsg.contains("§7ВЫКЛ") || rawMsg.contains("ВЫКЛ") || rawMsg.contains("§c○");
-        boolean isPillToggle = (hasOnToken || hasOffToken) && rawMsg.contains(":") && bw >= 68 && bh >= 15;
+        boolean isDropdown = rawMsg.contains("\u25bc") || rawMsg.contains("\u25b2");
+        boolean isPillToggle = !this.flatStyle && !this.swatchStyle && !isDropdown && (hasOnToken || hasOffToken) && rawMsg.contains(":") && bw >= 68 && bh >= 15;
         boolean isToggleOn = hasOnToken || rawMsg.contains("§aВсегда") || rawMsg.contains("§aСкрывать") || rawMsg.contains("§a1-2");
         boolean isToggleOff = hasOffToken;
 

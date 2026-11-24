@@ -360,6 +360,12 @@ extends class_437 {
                 this.startExit();
             }
         }
+        float toggleAlpha = (!this.inTelegramSplash && !this.inBrowserWarning)
+            ? Math.min(1.0f, timeSec * 1.5f)
+            : (this.inTelegramSplash
+                ? IntroScreen.easeOutCubic(class_3532.method_15363((float)((float)(now - this.telegramSplashStartTime) / 400.0f), (float)0.0f, (float)1.0f))
+                : IntroScreen.easeOutCubic(class_3532.method_15363((float)((float)(now - this.browserWarningStartTime) / 450.0f), (float)0.0f, (float)1.0f)));
+        this.renderIntroSplashToggle(context, mouseX, mouseY, toggleAlpha);
         if (this.isExiting) {
             float exitT = class_3532.method_15363((float)((float)(now - this.exitStartTime) / 260.0f), (float)0.0f, (float)1.0f);
             int blackAlpha = (int)(exitT * 255.0f);
@@ -566,7 +572,7 @@ extends class_437 {
         int btnBorderCol = isBtnHovered ? (int)(alpha * ease4 * 255.0f) << 24 | 0xFF88 : (int)(alpha * ease4 * 180.0f) << 24 | 0x22C55E;
         MusicHudRenderer.renderRoundedRect(context, btnX, btnY, btnW, btnH, 5, btnBg);
         MusicHudRenderer.renderRoundedBorder(context, btnX, btnY, btnW, btnH, 5, btnBorderCol, btnBorderCol);
-        String btnText = isBtnHovered ? "\u00a7a\u2714 \u0414\u0430\u043b\u0435\u0435: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u043a\u043b\u0430\u0432\u0438\u0448 \u00a7f\u2794" : "\u00a7f\u0414\u0430\u043b\u0435\u0435: \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u043a\u043b\u0430\u0432\u0438\u0448 \u00a7a\u2794";
+        String btnText = isBtnHovered ? "\u00a7a\u2714 \u041f\u043e\u043d\u044f\u0442\u043d\u043e, \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u00a7f\u2794" : "\u00a7f\u041f\u043e\u043d\u044f\u0442\u043d\u043e, \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u00a7a\u2794";
         int bTextW = this.field_22793.method_1727(btnText);
         context.method_51433(this.field_22793, btnText, btnX + (btnW - bTextW) / 2, btnY + 6, alpha4 << 24 | 0xFFFFFF, true);
         float timerNorm = Math.max(0.0f, 1.0f - (float)warnElapsed / 16000.0f);
@@ -1120,6 +1126,14 @@ extends class_437 {
     }
 
     public boolean method_25402(class_11909 click, boolean bl) {
+        int[] toggleBounds = this.getIntroToggleBounds();
+        if (click.comp_4798() >= (double)toggleBounds[0] && click.comp_4798() <= (double)(toggleBounds[0] + toggleBounds[2])
+            && click.comp_4799() >= (double)toggleBounds[1] && click.comp_4799() <= (double)(toggleBounds[1] + toggleBounds[3])) {
+            HudConfig.INSTANCE.showIntroSplash = !HudConfig.INSTANCE.showIntroSplash;
+            HudConfig.save();
+            this.playSound((class_3414)class_3417.field_15234, 1.2f, 0.8f);
+            return true;
+        }
         if (!this.inTelegramSplash && !this.inBrowserWarning) {
             float dist = (float)Math.hypot(click.comp_4798() - (double)(this.iconX + 16.0f), click.comp_4799() - (double)(this.iconY + 16.0f));
             if (dist <= 28.0f) {
@@ -1257,16 +1271,59 @@ extends class_437 {
         context.method_51433(tr, tText, toggleX + (toggleW - ttw) / 2, toggleY + 4, alphaInt << 24 | 0xFFFFFF, true);
     }
 
+    private int[] getIntroToggleBounds() {
+        String label = HudConfig.INSTANCE.showIntroSplash ? "\u0418\u043d\u0442\u0440\u043e \u043f\u0440\u0438 \u0437\u0430\u043f\u0443\u0441\u043a\u0435: \u0412\u041a\u041b" : "\u0418\u043d\u0442\u0440\u043e \u043f\u0440\u0438 \u0437\u0430\u043f\u0443\u0441\u043a\u0435: \u0412\u042b\u041a\u041b";
+        int tw = this.field_22793 != null ? this.field_22793.method_1727(label) : 140;
+        int w = Math.max(152, tw + 20);
+        int h = 18;
+        int x = Math.max(8, this.field_22789 - w - 10);
+        int y = 10;
+        return new int[]{x, y, w, h};
+    }
+
+    private void renderIntroSplashToggle(class_332 context, int mouseX, int mouseY, float alpha) {
+        int alphaInt = (int)(alpha * 255.0f);
+        if (alphaInt <= 4 || this.field_22793 == null) {
+            return;
+        }
+        int[] b = this.getIntroToggleBounds();
+        int x = b[0];
+        int y = b[1];
+        int w = b[2];
+        int h = b[3];
+        boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
+        boolean enabled = HudConfig.INSTANCE.showIntroSplash;
+        int bg = enabled
+            ? (hovered ? ((int)(alpha * 245.0f) << 24 | 0x164E35) : ((int)(alpha * 195.0f) << 24 | 0x0F3323))
+            : (hovered ? ((int)(alpha * 245.0f) << 24 | 0x521B1B) : ((int)(alpha * 195.0f) << 24 | 0x381313));
+        int border = enabled
+            ? (hovered ? ((int)(alpha * 255.0f) << 24 | 0x34D399) : ((int)(alpha * 185.0f) << 24 | 0x10B981))
+            : (hovered ? ((int)(alpha * 255.0f) << 24 | 0xF87171) : ((int)(alpha * 185.0f) << 24 | 0xEF4444));
+        MusicHudRenderer.renderRoundedRect(context, x, y, w, h, 5, bg);
+        MusicHudRenderer.renderRoundedBorder(context, x, y, w, h, 5, border, border);
+        String txt = enabled ? "\u00a7f\u0418\u043d\u0442\u0440\u043e \u043f\u0440\u0438 \u0437\u0430\u043f\u0443\u0441\u043a\u0435: \u00a7a\u0412\u041a\u041b" : "\u00a7f\u0418\u043d\u0442\u0440\u043e \u043f\u0440\u0438 \u0437\u0430\u043f\u0443\u0441\u043a\u0435: \u00a7c\u0412\u042b\u041a\u041b";
+        int tw = this.field_22793.method_1727(txt);
+        context.method_51433(this.field_22793, txt, x + (w - tw) / 2, y + 5, alphaInt << 24 | 0xFFFFFF, true);
+    }
+
     public void method_25419() {
         hasShownIntro = true;
         if (this.field_22787 != null) {
-            if (HudConfig.INSTANCE.promptYandexMusicOnStartup) {
+            if (this.field_22787.field_1687 != null) {
+                this.field_22787.method_1507(this.parent);
+                return;
+            }
+            boolean isStartupContext = this.parent == null || this.parent instanceof class_442;
+            if (isStartupContext && HudConfig.INSTANCE.promptYandexMusicOnStartup && !YandexMusicSettingsScreen.hasPromptedStartup) {
                 YandexMusicSettingsScreen.hasPromptedStartup = true;
                 this.field_22787.method_1507((class_437)new YandexMusicSettingsScreen(this.parent));
-            } else if (!HudConfig.INSTANCE.initialSetupCompleted) {
+            } else if (isStartupContext && !HudConfig.INSTANCE.initialSetupCompleted && !InitialSetupScreen.hasPromptedStartup) {
+                InitialSetupScreen.hasPromptedStartup = true;
                 this.field_22787.method_1507((class_437)new InitialSetupScreen(this.parent));
+            } else if (this.parent != null && !(this.parent instanceof IntroScreen)) {
+                this.field_22787.method_1507(this.parent);
             } else {
-                this.field_22787.method_1507((class_437)new KeybindSetupScreen(this.parent));
+                this.field_22787.method_1507((class_437)new class_442());
             }
         }
     }

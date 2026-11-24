@@ -154,7 +154,7 @@ public class MusicHudRenderer {
         float targetSlide;
         float targetAlpha;
         class_310 mc = class_310.method_1551();
-        if (mc.field_1724 == null || mc.field_1690.field_1842) {
+        if (mc.field_1724 == null || mc.field_1690.field_1842 || mc.field_1755 instanceof HudEditScreen) {
             lastMicroControlsVisible = false;
             lastCancelBtnVisible = false;
             return;
@@ -181,7 +181,7 @@ public class MusicHudRenderer {
             return;
         }
         TrackState state = this.client.getState();
-        boolean isNewTrack = !state.title().equals(this.lastTitle) || !state.artist().equals(this.lastArtist);
+        boolean isNewTrack = !java.util.Objects.equals(state.title(), this.lastTitle) || !java.util.Objects.equals(state.artist(), this.lastArtist);
         boolean justStarted = !this.lastWasPlaying && state.isPlaying();
         if (state.isActive() && (isNewTrack || justStarted)) {
             this.popupStartTime = now;
@@ -662,9 +662,9 @@ public class MusicHudRenderer {
         int r = MusicHudRenderer.getEffectiveRadius(style, baseH);
         boolean isLarge = "LARGE".equalsIgnoreCase(HudConfig.INSTANCE.hudSize);
 
-        String title = state.title();
-        String artist = state.artist();
-        if (!title.equals(this.lastTitle) || !artist.equals(this.lastArtist)) {
+        String title = state.title() != null ? state.title() : "";
+        String artist = state.artist() != null ? state.artist() : "";
+        if (!java.util.Objects.equals(title, this.lastTitle) || !java.util.Objects.equals(artist, this.lastArtist)) {
             this.lastTitle = title;
             this.lastArtist = artist;
             this.marqueeStartTime = now + 2000L;

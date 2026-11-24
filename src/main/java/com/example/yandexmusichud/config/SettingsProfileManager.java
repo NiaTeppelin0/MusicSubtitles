@@ -31,14 +31,14 @@ public class SettingsProfileManager {
     public static class ProfileSnapshot {
         public boolean enabled = true;
         public String hudStyle = "MINIMAL_DARK";
-        public double hudPositionX = 0.98;
-        public double hudPositionY = 0.02;
+        public double hudPositionX = 0.8958333333333334;
+        public double hudPositionY = 0.11481481481481481;
         public int configBackgroundColor = 0x0A0D14;
-        public String anchor = "TOP_RIGHT";
+        public String anchor = "CUSTOM";
         public float hudScale = 1.0f;
         public int hudBackgroundColor = 0x0A0D14;
-        public float hudBackgroundAlpha = 0.88f;
-        public int cornerRadius = 10;
+        public float hudBackgroundAlpha = 0.87222224f;
+        public int cornerRadius = 0;
         public boolean showProgressBar = true;
         public int progressBarColor = -13312;
         public int progressBarHeight = 2;
@@ -50,19 +50,19 @@ public class SettingsProfileManager {
         public int pollIntervalMs = 300;
         public int hideDelaySeconds = 5;
         public boolean subtitlesEnabled = true;
-        public String subtitlesMode = "WORLD_3D";
-        public float subtitlesScale = 1.0f;
-        public float subtitlesDistance = 2.8f;
+        public String subtitlesMode = "WORLD_FOLLOW";
+        public float subtitlesScale = 2.2516448f;
+        public float subtitlesDistance = 12.0f;
         public int subtitlesColor = -1;
         public boolean subtitlesBgEnabled = false;
-        public boolean subtitlesSeeThrough = false;
+        public boolean subtitlesSeeThrough = true;
         public int subtitlesBgColor = 0x11111E;
         public float subtitlesBgAlpha = 0.6f;
         public int subtitlesBgRadius = 4;
         public boolean subtitlesTextShadow = true;
         public int subtitlesOffsetMs = 0;
         public boolean subtitlesVisibleInF1 = true;
-        public String subtitlesAnimation = "KARAOKE_BOUNCE";
+        public String subtitlesAnimation = "KARAOKE_SHAKE";
         public boolean subtitlesOneWordMode = false;
         public int subtitlesActiveColor = -10496;
         public String subtitlesFont = "minecraft:default";
@@ -83,31 +83,31 @@ public class SettingsProfileManager {
         public float subtitlesChromaStrength = 2.0f;
         public float subtitlesBlurStrength = 1.0f;
         public boolean subtitlesEmphasisEnabled = true;
-        public int subtitlesEmphasisColor = 0x38BDF8;
-        public String subtitlesEmphasisStyle = "UNDERLINE_BOLD";
+        public int subtitlesEmphasisColor = 0xF5BC00;
+        public String subtitlesEmphasisStyle = "SCALE_POP";
         public boolean subtitlesDropReactionEnabled = true;
         public int subtitlesDropColor = 0xFF2E63;
-        public float subtitlesDropSensitivity = 0.55f;
-        public String subtitlesDropStyle = "PULSE_SHAKE";
-        public String hudSize = "LARGE";
-        public boolean showEqualizer = true;
-        public boolean beatBounce = true;
+        public float subtitlesDropSensitivity = 0.70428574f;
+        public String subtitlesDropStyle = "COLOR_GLOW";
+        public String hudSize = "COMPACT";
+        public boolean showEqualizer = false;
+        public boolean beatBounce = false;
         public boolean hudMiniKaraoke = true;
         public double sub2DPositionX = 0.5;
-        public double sub2DPositionY = 0.82;
-        public boolean sprintWordsEnabled = true;
-        public float sprintWordsDistance = 3.5f;
+        public double sub2DPositionY = 0.8462962962962963;
+        public boolean sprintWordsEnabled = false;
+        public float sprintWordsDistance = 12.0f;
         public float sprintWordsHeight = 0.0f;
         public float sprintWordsSpread = 0.35f;
         public int sprintWordsChunkSize = 2;
-        public int sprintWordsTrailLength = 5;
+        public int sprintWordsTrailLength = 8;
         public boolean showHelpInspector = true;
-        public boolean smartDuckingEnabled = true;
-        public boolean audioAnalysisEnabled = true;
-        public boolean liveSubtitlesEnabled = true;
-        public boolean liveWordByWord = true;
-        public boolean playerNametagBadge = true;
-        public boolean showOwnNametagBadge = true;
+        public boolean smartDuckingEnabled = false;
+        public boolean audioAnalysisEnabled = false;
+        public boolean liveSubtitlesEnabled = false;
+        public boolean liveWordByWord = false;
+        public boolean playerNametagBadge = false;
+        public boolean showOwnNametagBadge = false;
         public boolean tabBadgeEnabled = true;
 
         public static ProfileSnapshot captureFrom(HudConfig cfg) {
@@ -288,33 +288,33 @@ public class SettingsProfileManager {
 
         public void sanitize() {
             if (this.hudStyle == null || this.hudStyle.isBlank()) this.hudStyle = "MINIMAL_DARK";
-            if (this.anchor == null || this.anchor.isBlank()) this.anchor = "TOP_RIGHT";
+            if (this.anchor == null || this.anchor.isBlank()) this.anchor = "CUSTOM";
             if (this.hudDisplayType == null || this.hudDisplayType.isBlank()) this.hudDisplayType = "ALWAYS";
             if (this.customBackgroundFile == null) this.customBackgroundFile = "";
-            if (this.subtitlesMode == null || this.subtitlesMode.isBlank()) this.subtitlesMode = "WORLD_3D";
-            if (this.subtitlesAnimation == null || this.subtitlesAnimation.isBlank()) this.subtitlesAnimation = "KARAOKE_BOUNCE";
+            if (this.subtitlesMode == null || this.subtitlesMode.isBlank()) this.subtitlesMode = "WORLD_FOLLOW";
+            if (this.subtitlesAnimation == null || this.subtitlesAnimation.isBlank()) this.subtitlesAnimation = "KARAOKE_SHAKE";
             if (this.subtitlesFont == null || this.subtitlesFont.isBlank()) this.subtitlesFont = "minecraft:default";
-            if (this.hudSize == null || this.hudSize.isBlank()) this.hudSize = "LARGE";
-            if (Double.isNaN(this.hudPositionX) || Double.isInfinite(this.hudPositionX)) this.hudPositionX = 0.98;
-            if (Double.isNaN(this.hudPositionY) || Double.isInfinite(this.hudPositionY)) this.hudPositionY = 0.02;
+            if (this.hudSize == null || this.hudSize.isBlank()) this.hudSize = "COMPACT";
+            if (Double.isNaN(this.hudPositionX) || Double.isInfinite(this.hudPositionX)) this.hudPositionX = 0.8958333333333334;
+            if (Double.isNaN(this.hudPositionY) || Double.isInfinite(this.hudPositionY)) this.hudPositionY = 0.11481481481481481;
             this.hudPositionX = Math.max(0.0, Math.min(1.0, this.hudPositionX));
             this.hudPositionY = Math.max(0.0, Math.min(1.0, this.hudPositionY));
             if (Float.isNaN(this.hudScale) || Float.isInfinite(this.hudScale)) this.hudScale = 1.0f;
             this.hudScale = Math.max(0.2f, Math.min(4.0f, this.hudScale));
-            if (Float.isNaN(this.hudBackgroundAlpha)) this.hudBackgroundAlpha = 0.88f;
+            if (Float.isNaN(this.hudBackgroundAlpha)) this.hudBackgroundAlpha = 0.87222224f;
             this.hudBackgroundAlpha = Math.max(0.0f, Math.min(1.0f, this.hudBackgroundAlpha));
             if (Float.isNaN(this.customBackgroundAlpha)) this.customBackgroundAlpha = 1.0f;
             this.customBackgroundAlpha = Math.max(0.0f, Math.min(1.0f, this.customBackgroundAlpha));
             this.cornerRadius = Math.max(0, Math.min(20, this.cornerRadius));
-            if (Float.isNaN(this.subtitlesScale) || Float.isInfinite(this.subtitlesScale)) this.subtitlesScale = 1.0f;
+            if (Float.isNaN(this.subtitlesScale) || Float.isInfinite(this.subtitlesScale)) this.subtitlesScale = 2.2516448f;
             this.subtitlesScale = Math.max(0.5f, Math.min(3.0f, this.subtitlesScale));
-            if (Float.isNaN(this.subtitlesDistance) || Float.isInfinite(this.subtitlesDistance)) this.subtitlesDistance = 2.8f;
+            if (Float.isNaN(this.subtitlesDistance) || Float.isInfinite(this.subtitlesDistance)) this.subtitlesDistance = 12.0f;
             this.subtitlesDistance = Math.max(1.5f, Math.min(12.0f, this.subtitlesDistance));
             if (Float.isNaN(this.subtitlesBgAlpha)) this.subtitlesBgAlpha = 0.6f;
             this.subtitlesBgAlpha = Math.max(0.0f, Math.min(1.0f, this.subtitlesBgAlpha));
             this.subtitlesOffsetMs = Math.max(-4000, Math.min(4000, this.subtitlesOffsetMs));
             if (Double.isNaN(this.sub2DPositionX) || Double.isInfinite(this.sub2DPositionX)) this.sub2DPositionX = 0.5;
-            if (Double.isNaN(this.sub2DPositionY) || Double.isInfinite(this.sub2DPositionY)) this.sub2DPositionY = 0.82;
+            if (Double.isNaN(this.sub2DPositionY) || Double.isInfinite(this.sub2DPositionY)) this.sub2DPositionY = 0.8462962962962963;
             this.sub2DPositionX = Math.max(0.05, Math.min(0.95, this.sub2DPositionX));
             this.sub2DPositionY = Math.max(0.05, Math.min(0.95, this.sub2DPositionY));
             if (Float.isNaN(this.subtitlesShakeSpeed) || this.subtitlesShakeSpeed < 0.0f) this.subtitlesShakeSpeed = 0.65f;
@@ -328,9 +328,9 @@ public class SettingsProfileManager {
             if (Float.isNaN(this.subtitlesGlitchStrength) || this.subtitlesGlitchStrength <= 0.0f) this.subtitlesGlitchStrength = 2.0f;
             if (Float.isNaN(this.subtitlesChromaStrength) || this.subtitlesChromaStrength <= 0.0f) this.subtitlesChromaStrength = 2.0f;
             if (Float.isNaN(this.subtitlesBlurStrength) || this.subtitlesBlurStrength <= 0.0f) this.subtitlesBlurStrength = 1.0f;
-            if (this.subtitlesEmphasisStyle == null || this.subtitlesEmphasisStyle.isBlank()) this.subtitlesEmphasisStyle = "UNDERLINE_BOLD";
-            if (this.subtitlesDropStyle == null || this.subtitlesDropStyle.isBlank()) this.subtitlesDropStyle = "PULSE_SHAKE";
-            if (Float.isNaN(this.subtitlesDropSensitivity) || Float.isInfinite(this.subtitlesDropSensitivity) || this.subtitlesDropSensitivity <= 0.0f) this.subtitlesDropSensitivity = 0.55f;
+            if (this.subtitlesEmphasisStyle == null || this.subtitlesEmphasisStyle.isBlank()) this.subtitlesEmphasisStyle = "SCALE_POP";
+            if (this.subtitlesDropStyle == null || this.subtitlesDropStyle.isBlank()) this.subtitlesDropStyle = "COLOR_GLOW";
+            if (Float.isNaN(this.subtitlesDropSensitivity) || Float.isInfinite(this.subtitlesDropSensitivity) || this.subtitlesDropSensitivity <= 0.0f) this.subtitlesDropSensitivity = 0.70428574f;
             this.subtitlesDropSensitivity = Math.max(0.10f, Math.min(1.0f, this.subtitlesDropSensitivity));
             this.sprintWordsChunkSize = Math.max(1, Math.min(2, this.sprintWordsChunkSize));
             this.sprintWordsTrailLength = Math.max(1, Math.min(8, this.sprintWordsTrailLength));
@@ -393,14 +393,16 @@ public class SettingsProfileManager {
 
     public static synchronized void load() {
         Path pPath = SettingsProfileManager.getProfilesPath();
+        boolean fileExisted = Files.exists(pPath, new LinkOption[0]);
         ProfilesStore loadedStore = null;
-        if (Files.exists(pPath, new LinkOption[0])) {
+        if (fileExisted) {
             try {
                 String json = Files.readString(pPath, StandardCharsets.UTF_8);
                 loadedStore = GSON.fromJson(json, ProfilesStore.class);
             } catch (Exception ignored) {
             }
         }
+        boolean hadExistingFile = fileExisted && loadedStore != null;
         if (loadedStore == null) {
             loadedStore = new ProfilesStore();
         }
@@ -425,20 +427,18 @@ public class SettingsProfileManager {
         }
         loadedStore.profiles = cleaned;
         store = loadedStore;
-        boolean addedBuiltIns = SettingsProfileManager.seedStarterProfilesIfEmpty();
+        SettingsProfileManager.seedStarterProfilesIfEmpty(hadExistingFile);
         loaded = true;
         SettingsProfile active = SettingsProfileManager.getActiveProfileLocked();
         if (HudConfig.INSTANCE != null) {
             HudConfig.INSTANCE.activeProfileName = active.name;
-            if (!addedBuiltIns) {
-                active.settings = ProfileSnapshot.captureFrom(HudConfig.INSTANCE);
-                active.updatedAtMs = System.currentTimeMillis();
-            }
+            active.settings = ProfileSnapshot.captureFrom(HudConfig.INSTANCE);
+            active.updatedAtMs = System.currentTimeMillis();
         }
         SettingsProfileManager.save();
     }
 
-    private static boolean seedStarterProfilesIfEmpty() {
+    private static boolean seedStarterProfilesIfEmpty(boolean hadExistingFile) {
         boolean changed = false;
         if (SettingsProfileManager.findProfileLocked(DEFAULT_PROFILE_NAME) == null) {
             SettingsProfile mainP = new SettingsProfile();
@@ -450,16 +450,20 @@ public class SettingsProfileManager {
             store.profiles.add(0, mainP);
             changed = true;
         }
-        if (store.profiles.size() <= 1) {
+        if (!hadExistingFile && store.profiles.size() <= 1) {
             ProfileSnapshot karaoke = new ProfileSnapshot();
             karaoke.hudStyle = "DYNAMIC_ISLAND";
             karaoke.hudSize = "COMPACT";
+            karaoke.cornerRadius = 10;
             karaoke.subtitlesEnabled = true;
             karaoke.subtitlesMode = "KARAOKE";
+            karaoke.subtitlesScale = 1.0f;
+            karaoke.subtitlesDistance = 2.8f;
             karaoke.subtitlesAnimation = "KARAOKE_BOUNCE";
             karaoke.subtitlesOneWordMode = false;
             karaoke.subtitlesBgEnabled = true;
             karaoke.subtitlesActiveColor = 0xFFFFD700;
+            karaoke.showEqualizer = true;
             karaoke.sub2DPositionX = 0.5;
             karaoke.sub2DPositionY = 0.84;
             SettingsProfile pKaraoke = new SettingsProfile();
@@ -476,11 +480,15 @@ public class SettingsProfileManager {
             ProfileSnapshot oneWord = new ProfileSnapshot();
             oneWord.hudStyle = "MINIMAL_DARK";
             oneWord.hudSize = "LARGE";
+            oneWord.cornerRadius = 10;
             oneWord.subtitlesEnabled = true;
             oneWord.subtitlesMode = "WORLD_FOLLOW";
+            oneWord.subtitlesScale = 1.0f;
+            oneWord.subtitlesDistance = 2.8f;
             oneWord.subtitlesOneWordMode = true;
             oneWord.subtitlesAnimation = "ELASTIC_POP";
             oneWord.subtitlesActiveColor = 0xFF38BDF8;
+            oneWord.showEqualizer = true;
             oneWord.beatBounce = true;
             SettingsProfile pOneWord = new SettingsProfile();
             pOneWord.name = "\u041f\u043e 1 \u0441\u043b\u043e\u0432\u0443 (3D)";
@@ -496,10 +504,12 @@ public class SettingsProfileManager {
             ProfileSnapshot stream = new ProfileSnapshot();
             stream.hudStyle = "GLASS_AMBIENT";
             stream.hudSize = "COMPACT";
+            stream.cornerRadius = 10;
             stream.subtitlesEnabled = true;
             stream.subtitlesMode = "HUD_BOTTOM";
             stream.subtitlesAnimation = "SLIDE_FADE";
             stream.subtitlesScale = 0.9f;
+            stream.subtitlesDistance = 2.8f;
             stream.hudMiniKaraoke = false;
             stream.showEqualizer = false;
             stream.hudBackgroundAlpha = 0.72f;
@@ -570,7 +580,7 @@ public class SettingsProfileManager {
         if (!store.profiles.isEmpty()) {
             return store.profiles.get(0);
         }
-        SettingsProfileManager.seedStarterProfilesIfEmpty();
+        SettingsProfileManager.seedStarterProfilesIfEmpty(false);
         return store.profiles.get(0);
     }
 
@@ -796,7 +806,7 @@ public class SettingsProfileManager {
         if (!s.subtitlesEnabled) {
             modeStr = "\u0421\u0443\u0431\u0442. \u0432\u044b\u043a\u043b";
         } else {
-            String m = s.subtitlesMode != null ? s.subtitlesMode.toUpperCase(Locale.ROOT) : "WORLD_3D";
+            String m = s.subtitlesMode != null ? s.subtitlesMode.toUpperCase(Locale.ROOT) : "WORLD_FOLLOW";
             modeStr = switch (m) {
                 case "KARAOKE" -> "\u041a\u0430\u0440\u0430\u043e\u043a\u0435 2D";
                 case "WORLD_FOLLOW" -> "\u0417\u0430 \u0438\u0433\u0440\u043e\u043a\u043e\u043c";

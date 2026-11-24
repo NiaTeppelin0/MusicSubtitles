@@ -663,6 +663,7 @@ public class LyricsConsensusEngine {
     private static final Pattern VERSION_ALTERNATE_PATTERN = Pattern.compile("(?iu)(?:^|[\\s(\\[\\-])(?:parody|\u043f\u0430\u0440\u043e\u0434\u0438\u044f|freestyle|\u0444\u0440\u0438\u0441\u0442\u0430\u0439\u043b|8-?bit|chiptune|tribute|demo\\s*version)(?:$|[\\s)\\]\\-])");
     private static final Pattern ARTIST_NOISE_PATTERN = Pattern.compile("(?iu)\\s*(?:-\\s*(?:topic|\u0442\u0435\u043c\u0430)|official\\s*(?:channel|artist|music)?|vevo)\\s*$");
     private static final Pattern ARTIST_SPLIT_PATTERN = Pattern.compile("(?iu)\\s*(?:feat\\.?|ft\\.?|featuring|vs\\.?|and|&|,|/|\\u00d7|\\+)\\s*|\\s+x\\s+");
+    private static final Pattern ARTIST_MEDIA_EXT_PATTERN = Pattern.compile("(?i)\\.(?:mp3|wav|ogg|flac|m4a|aac|wma|opus)\\b");
     private static final Set<String> COMMON_STOPWORDS = Set.of(
         "the", "and", "you", "for", "that", "this", "with", "from", "have", "your", "are", "was", "not", "but", "all",
         "just", "like", "know", "what", "when", "out", "can", "will", "yeah", "ooh", "aah", "hey", "baby", "love",
@@ -1050,7 +1051,16 @@ public class LyricsConsensusEngine {
         if (partsT.length > 1 && partsC.length > 1 && targetPrimaryBest < 0.45) {
             bestPair = Math.min(bestPair, 0.38);
         }
-        return Math.max(whole, bestPair);
+        double res = Math.max(whole, bestPair);
+        if (res < 0.90) {
+            String baseT = ARTIST_MEDIA_EXT_PATTERN.matcher(cleanT).replaceAll("").trim();
+            String baseC = ARTIST_MEDIA_EXT_PATTERN.matcher(cleanC).replaceAll("").trim();
+            if ((!baseT.equals(cleanT) || !baseC.equals(cleanC)) && !baseT.isBlank() && !baseC.isBlank()) {
+                double extSim = LyricsConsensusEngine.computeTitleSimilarity(baseT, baseC) * 0.92;
+                res = Math.max(res, extSim);
+            }
+        }
+        return res;
     }
 
     public static boolean hasVersionConflict(String targetTitle, String candidateTitle) {

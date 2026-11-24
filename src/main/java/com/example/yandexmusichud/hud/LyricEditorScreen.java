@@ -411,7 +411,7 @@ public class LyricEditorScreen extends class_437 {
         if (hex.startsWith("#")) {
             hex = hex.substring(1);
         }
-        if (hex.length() != 6) {
+        if (!hex.matches("[0-9a-fA-F]{6}")) {
             return;
         }
         EditableLine line = this.lines.get(this.selectedIndex);
@@ -835,6 +835,7 @@ public class LyricEditorScreen extends class_437 {
             int newIdx = this.lines.indexOf(selectedRef);
             if (newIdx >= 0) {
                 this.selectedIndex = newIdx;
+                this.targetScroll = (float)newIdx;
             }
         }
 
@@ -847,6 +848,7 @@ public class LyricEditorScreen extends class_437 {
         }
         this.savedChanges = true;
         this.previewDirty = false;
+        this.chipLineIndex = -1;
         this.rebuildWordChips();
 
         HudConfig.INSTANCE.setTrackStyle(this.trackArtist, this.trackTitle, this.customColor, this.customActiveColor, this.customMode, this.customScale, this.customFont);
