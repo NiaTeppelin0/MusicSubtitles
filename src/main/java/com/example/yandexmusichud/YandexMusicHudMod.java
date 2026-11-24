@@ -415,12 +415,16 @@ implements ClientModInitializer {
                 } else {
                     StringBuilder sb = new StringBuilder("§b♫ [Music Sync] §fКомнаты на сервере:");
                     for (var pr : rooms) {
+                        String sourceTag = pr.isRadio() ? " §6[Радио]" : (pr.fromPlugin() ? " §3[Сервер]" : " §b[Облако]");
+                        String passTag = pr.hasPassword() ? " §e[Пароль]" : "";
                         sb.append("\n §e").append(pr.code())
-                                .append(pr.isRadio() ? " §6[РАДИО]" : (pr.hasPassword() ? " §6[Пароль]" : ""))
-                                .append(" §8- §f").append(pr.hostName())
+                                .append(sourceTag)
+                                .append(passTag)
+                                .append(" §8| §f").append(pr.hostName())
                                 .append(" §7(").append(pr.membersCount()).append(" чел.)");
                         if (!pr.trackTitle().isEmpty()) {
-                            sb.append(" §8| §b").append(pr.trackArtist()).append(" - ").append(pr.trackTitle());
+                            String trackLabel = pr.trackArtist().isEmpty() ? pr.trackTitle() : (pr.trackArtist() + " · " + pr.trackTitle());
+                            sb.append(" §8| §b").append(trackLabel);
                         }
                     }
                     src.sendFeedback((class_2561)class_2561.method_43470(sb.toString()));

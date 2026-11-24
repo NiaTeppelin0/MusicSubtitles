@@ -16,15 +16,22 @@ import com.google.gson.JsonParser;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
@@ -37,6 +44,7 @@ import net.minecraft.class_243;
 import net.minecraft.class_2561;
 import net.minecraft.class_2960;
 import net.minecraft.class_310;
+import net.minecraft.class_320;
 import net.minecraft.class_327;
 import net.minecraft.class_332;
 import net.minecraft.class_4184;
@@ -50,12 +58,30 @@ import org.joml.Matrix4fc;
 public class PlayerBadgeManager {
     public static final PlayerBadgeManager INSTANCE = new PlayerBadgeManager();
     public static final class_2960 MOD_ICON = class_2960.method_60655("yandexmusichud", "textures/gui/mod_icon.png");
-    private static final java.util.regex.Pattern SECTION_CODE_PATTERN = java.util.regex.Pattern.compile("§.");
+    private static final Pattern SECTION_CODE_PATTERN = Pattern.compile("§.");
+    private static final Pattern URL_STRIP_PATTERN = Pattern.compile("(?i)(?:https?|wss?):\u002F\u002F\\S+");
+    private static final Pattern JOIN_CMD_PATTERN = Pattern.compile("(?i)\u002F(?:musicsync|sync)\\s+join\\s+([^\\s]+)(?:\\s+([^\\s]+))?");
+    private static final Pattern STRICT_CODE_PATTERN = Pattern.compile("[A-HJ-NP-Z2-9]{5}");
+    private static final Pattern ALNUM_CODE_PATTERN = Pattern.compile("[A-Za-z0-9]{4,12}");
+    private static final Set<String> CLIPBOARD_STOPWORDS = Set.of(
+        "ROOM", "CODE", "JOIN", "SYNC", "MUSICSYNC", "MUSIC", "PASS", "PASSWORD", "HTTP", "HTTPS", "HOST", "FROM", "OPEN", "PLAY"
+    );
+    private static final Map<Character, Character> RU_TO_EN_KEYMAP = buildRuToEnMap();
     private static final Set<UUID> MOD_USERS = Collections.synchronizedSet(new HashSet<UUID>());
     private static final HttpClient RELAY_HTTP_CLIENT = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build();
     private static volatile List<String> cachedModUserNames = Collections.emptyList();
     private static volatile long lastModNamesRefreshTime = 0L;
     private static volatile int lastModUsersCount = -1;
+
+    private static Map<Character, Character> buildRuToEnMap() {
+        Map<Character, Character> m = new HashMap<>();
+        String ru = "ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬ";
+        String en = "QWERTYUIOPASDFGHJKLZXCVBNM";
+        for (int i = 0; i < ru.length(); i++) {
+            m.put(ru.charAt(i), en.charAt(i));
+        }
+        return Collections.unmodifiableMap(m);
+    }
 
     public enum SyncTransportMode {
         NONE,
@@ -63,12 +89,36 @@ public class PlayerBadgeManager {
         RUST_RELAY
     }
 
+    public enum RoomTransport {
+        NONE,
+        PLUGIN,
+        RELAY
+    }
+
+    public enum UiFeedbackLevel {
+        NONE,
+        INFO,
+        SUCCESS,
+        WARN,
+        ERROR
+    }
+
     public static record RoomMember(String name, String uuid, boolean isHost, int pingMs, int driftMs) {}
-    public static record PublicRoomInfo(String code, String hostName, int membersCount, boolean hasPassword, boolean isRadio, String trackTitle, String trackArtist) {}
+
+    public static record PublicRoomInfo(String code, String hostName, int membersCount, boolean hasPassword, boolean isRadio, String trackTitle, String trackArtist, boolean fromPlugin) {
+        public PublicRoomInfo(String code, String hostName, int membersCount, boolean hasPassword, boolean isRadio, String trackTitle, String trackArtist) {
+            this(code, hostName, membersCount, hasPassword, isRadio, trackTitle, trackArtist, false);
+        }
+    }
 
     private final List<RoomMember> roomMembers = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final List<PublicRoomInfo> publicRooms = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private final SyncClockEstimator clockEstimator = new SyncClockEstimator();
+    private volatile List<PublicRoomInfo> pluginPublicRooms = Collections.emptyList();
+    private volatile List<PublicRoomInfo> relayPublicRooms = Collections.emptyList();
+    private final Set<UUID> pluginModUsers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> relayModUsers = ConcurrentHashMap.newKeySet();
+    private final SyncClockEstimator pluginClockEstimator = new SyncClockEstimator();
+    private final SyncClockEstimator relayClockEstimator = new SyncClockEstimator();
 
     private volatile boolean pluginAvailable = false;
     private volatile boolean pluginHelloSent = false;
@@ -77,17 +127,24 @@ public class PlayerBadgeManager {
     private volatile float serverProximityRadius = 32.0f;
     private volatile boolean pluginRadioAllowed = false;
 
+    private volatile RoomTransport activeRoomTransport = RoomTransport.NONE;
+    private volatile boolean preferRelayForCreate = true;
+
     private volatile boolean isConnectingRelay = false;
     private long lastTickUpdate = 0L;
     private long lastRelayAttempt = 0L;
-    private long lastClockPingTime = 0L;
+    private long lastPluginClockPingTime = 0L;
+    private long lastRelayClockPingTime = 0L;
     private int clockPingSeq = 0;
-    private int ntpBurstRemaining = 0;
-    private long nextNtpBurstAtMs = 0L;
+    private int pluginNtpBurstRemaining = 0;
+    private long nextPluginNtpBurstAtMs = 0L;
+    private int relayNtpBurstRemaining = 0;
+    private long nextRelayNtpBurstAtMs = 0L;
     private long lastStatsReportTime = 0L;
-    private final java.util.Map<Integer, Long> pendingRustClockPings = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.Map<Integer, Long> pendingPluginClockPings = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, Long> pendingRustClockPings = new ConcurrentHashMap<>();
+    private final Map<Integer, Long> pendingPluginClockPings = new ConcurrentHashMap<>();
 
+    private volatile int pluginPingMs = 0;
     private volatile int relayPingMs = 0;
     private volatile WebSocket relayWs = null;
     private volatile boolean handshakeSentForConnection = false;
@@ -103,6 +160,19 @@ public class PlayerBadgeManager {
     private volatile String pendingRoomAction = null;
     private volatile String pendingJoinCode = null;
     private volatile String pendingJoinPassword = null;
+    private volatile boolean pendingRoomIsRadio = false;
+
+    private volatile String fallbackRelayJoinCode = null;
+    private volatile String fallbackRelayJoinPassword = null;
+    private volatile long fallbackRelayJoinDeadlineMs = 0L;
+
+    private volatile String uiFeedbackMessage = "";
+    private volatile UiFeedbackLevel uiFeedbackLevel = UiFeedbackLevel.NONE;
+    private volatile long uiFeedbackTimeMs = 0L;
+    private volatile String lastAttemptedJoinCode = null;
+    private volatile String passwordPromptRoomCode = null;
+    private volatile boolean hostReconnecting = false;
+    private volatile long hostReconnectGraceSec = 0L;
 
     private volatile TrackState syncedTrack = null;
     private volatile long syncedAnchorPosMs = 0L;
@@ -138,7 +208,146 @@ public class PlayerBadgeManager {
     private volatile String cachedResolvedCoverUrl = "";
     private volatile boolean isResolvingDirectUrl = false;
 
+    public static String normalizeRoomCodeInput(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String stripped = SECTION_CODE_PATTERN.matcher(raw).replaceAll("").trim();
+        String upper = stripped.toUpperCase(Locale.ROOT);
+        if ("\u0420\u0410\u0414\u0418\u041e".equals(upper) || "RADIO".equals(upper)) {
+            return "RADIO";
+        }
+        StringBuilder sb = new StringBuilder(upper.length());
+        for (int i = 0; i < upper.length(); i++) {
+            char c = upper.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+                sb.append(c);
+            } else {
+                Character mapped = RU_TO_EN_KEYMAP.get(c);
+                if (mapped != null) {
+                    sb.append(mapped.charValue());
+                }
+            }
+            if (sb.length() >= 16) {
+                break;
+            }
+        }
+        return sb.toString();
+    }
+
+    public static String[] extractJoinFromClipboard(String clipboard) {
+        if (clipboard == null || clipboard.isBlank()) {
+            return null;
+        }
+        String cleaned = SECTION_CODE_PATTERN.matcher(clipboard).replaceAll(" ").trim();
+        Matcher cmdMatcher = JOIN_CMD_PATTERN.matcher(cleaned);
+        if (cmdMatcher.find()) {
+            String cmdCode = normalizeRoomCodeInput(cmdMatcher.group(1));
+            if (!cmdCode.isEmpty()) {
+                String cmdPass = cmdMatcher.group(2) != null ? cmdMatcher.group(2).trim() : "";
+                return new String[]{cmdCode, cmdPass};
+            }
+        }
+        String noUrls = URL_STRIP_PATTERN.matcher(cleaned).replaceAll(" ");
+        if (noUrls.toUpperCase(Locale.ROOT).matches(".*(?:^|\\s)\\u0420\\u0410\\u0414\\u0418\\u041e(?:\\s|$).*")) {
+            return new String[]{"RADIO", ""};
+        }
+        Matcher strictMatcher = STRICT_CODE_PATTERN.matcher(noUrls.toUpperCase(Locale.ROOT));
+        String bestStrict = null;
+        while (strictMatcher.find()) {
+            String cand = strictMatcher.group();
+            if (!CLIPBOARD_STOPWORDS.contains(cand)) {
+                bestStrict = cand;
+                if (hasDigit(cand)) {
+                    break;
+                }
+            }
+        }
+        if (bestStrict != null) {
+            return new String[]{bestStrict, ""};
+        }
+        Matcher generalMatcher = ALNUM_CODE_PATTERN.matcher(noUrls);
+        while (generalMatcher.find()) {
+            String cand = generalMatcher.group().toUpperCase(Locale.ROOT);
+            if ("RADIO".equals(cand)) {
+                return new String[]{"RADIO", ""};
+            }
+            if (!CLIPBOARD_STOPWORDS.contains(cand) && (cand.length() == 5 || hasDigit(cand))) {
+                return new String[]{cand, ""};
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasDigit(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static String normalizeServerAddress(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "singleplayer";
+        }
+        String s = raw.trim().toLowerCase(Locale.ROOT);
+        while (s.endsWith(".")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        if (s.endsWith(":25565") && !s.startsWith("[")) {
+            s = s.substring(0, s.length() - 6);
+        }
+        while (s.endsWith(".")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s.isEmpty() ? "singleplayer" : s;
+    }
+
+    private String resolveLocalPlayerUuidString(class_310 mc) {
+        if (mc != null && mc.field_1724 != null && mc.field_1724.method_5667() != null) {
+            return mc.field_1724.method_5667().toString();
+        }
+        if (mc != null) {
+            try {
+                class_320 session = mc.method_1548();
+                if (session != null) {
+                    if (session.method_44717() != null) {
+                        return session.method_44717().toString();
+                    }
+                    String uname = session.method_1676();
+                    if (uname != null && !uname.isBlank()) {
+                        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + uname).getBytes(StandardCharsets.UTF_8)).toString();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private String resolveLocalPlayerName(class_310 mc) {
+        if (mc != null && mc.field_1724 != null && mc.field_1724.method_5477() != null) {
+            return mc.field_1724.method_5477().getString();
+        }
+        if (mc != null) {
+            try {
+                class_320 session = mc.method_1548();
+                if (session != null && session.method_1676() != null && !session.method_1676().isBlank()) {
+                    return session.method_1676();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return "Player";
+    }
+
     public SyncTransportMode getTransportMode() {
+        if (this.activeRoomTransport == RoomTransport.RELAY && this.relayWs != null) {
+            return SyncTransportMode.RUST_RELAY;
+        }
         if (this.pluginAvailable) {
             return SyncTransportMode.PLUGIN;
         }
@@ -149,10 +358,13 @@ public class PlayerBadgeManager {
     }
 
     public String getTransportDisplayName() {
+        if (this.pluginAvailable && this.relayWs != null) {
+            return "Сервер и облако";
+        }
         return switch (this.getTransportMode()) {
-            case PLUGIN -> "Плагин сервера";
-            case RUST_RELAY -> "Rust Relay v2";
-            case NONE -> "Отключено";
+            case PLUGIN -> "Сервер";
+            case RUST_RELAY -> "Облако";
+            case NONE -> "Нет связи";
         };
     }
 
@@ -160,8 +372,34 @@ public class PlayerBadgeManager {
         return this.pluginAvailable;
     }
 
+    public boolean isRelayConnected() {
+        return this.relayWs != null && this.handshakeSentForConnection;
+    }
+
+    public boolean isRelayConnecting() {
+        return this.isConnectingRelay;
+    }
+
+    public RoomTransport getActiveRoomTransport() {
+        return this.activeRoomTransport;
+    }
+
+    public boolean isPreferRelayForCreate() {
+        return this.preferRelayForCreate;
+    }
+
+    public void setPreferRelayForCreate(boolean preferRelay) {
+        this.preferRelayForCreate = preferRelay;
+    }
+
     public SyncClockEstimator getClockEstimator() {
-        return this.clockEstimator;
+        if (this.activeRoomTransport == RoomTransport.RELAY) {
+            return this.relayClockEstimator;
+        }
+        if (this.pluginAvailable) {
+            return this.pluginClockEstimator;
+        }
+        return this.relayClockEstimator;
     }
 
     public List<RoomMember> getRoomMembers() {
@@ -181,7 +419,66 @@ public class PlayerBadgeManager {
     }
 
     public int getRelayPingMs() {
+        if (this.activeRoomTransport == RoomTransport.RELAY) {
+            return this.relayPingMs;
+        }
+        if (this.activeRoomTransport == RoomTransport.PLUGIN) {
+            return this.pluginPingMs;
+        }
+        if (this.pluginAvailable && this.pluginPingMs > 0) {
+            return this.pluginPingMs;
+        }
+        return this.relayPingMs > 0 ? this.relayPingMs : this.pluginPingMs;
+    }
+
+    public int getPluginPingMs() {
+        return this.pluginPingMs;
+    }
+
+    public int getCloudPingMs() {
         return this.relayPingMs;
+    }
+
+    public int getModUsersCount() {
+        return MOD_USERS.size();
+    }
+
+    public String getUiFeedbackMessage() {
+        return this.uiFeedbackMessage;
+    }
+
+    public UiFeedbackLevel getUiFeedbackLevel() {
+        return this.uiFeedbackLevel;
+    }
+
+    public long getUiFeedbackTimeMs() {
+        return this.uiFeedbackTimeMs;
+    }
+
+    public void setUiFeedback(UiFeedbackLevel level, String message) {
+        this.uiFeedbackLevel = level != null ? level : UiFeedbackLevel.INFO;
+        this.uiFeedbackMessage = message != null ? message : "";
+        this.uiFeedbackTimeMs = System.currentTimeMillis();
+    }
+
+    public void clearUiFeedback() {
+        this.uiFeedbackLevel = UiFeedbackLevel.NONE;
+        this.uiFeedbackMessage = "";
+        this.uiFeedbackTimeMs = 0L;
+    }
+
+    public String consumePasswordPromptRoomCode() {
+        String code = this.passwordPromptRoomCode;
+        this.passwordPromptRoomCode = null;
+        return code;
+    }
+
+    public boolean isHostReconnecting() {
+        return this.hostReconnecting;
+    }
+
+    public long getHostReconnectGraceSec() {
+        return this.hostReconnectGraceSec;
     }
 
     public int getSyncedLyricsOffsetMs() {
@@ -231,6 +528,53 @@ public class PlayerBadgeManager {
         WorldRenderEvents.AFTER_ENTITIES.register(this::renderWorldBadges);
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         this.lastRelayAttempt = System.currentTimeMillis();
+    }
+
+    private void rebuildActiveModUsers() {
+        Set<UUID> merged = new HashSet<>();
+        merged.addAll(this.pluginModUsers);
+        merged.addAll(this.relayModUsers);
+        class_310 mc = class_310.method_1551();
+        if (mc != null && mc.field_1724 != null && mc.field_1724.method_5667() != null) {
+            merged.add(mc.field_1724.method_5667());
+        }
+        synchronized (MOD_USERS) {
+            MOD_USERS.clear();
+            MOD_USERS.addAll(merged);
+        }
+    }
+
+    public void rebuildMergedPublicRoomsForTest(List<PublicRoomInfo> pluginList, List<PublicRoomInfo> relayList) {
+        this.pluginPublicRooms = pluginList != null ? new ArrayList<>(pluginList) : Collections.emptyList();
+        this.relayPublicRooms = relayList != null ? new ArrayList<>(relayList) : Collections.emptyList();
+        this.rebuildMergedPublicRooms();
+    }
+
+    private void rebuildMergedPublicRooms() {
+        Map<String, PublicRoomInfo> byCode = new LinkedHashMap<>();
+        for (PublicRoomInfo r : this.pluginPublicRooms) {
+            if (r != null && r.code() != null && !r.code().isBlank()) {
+                byCode.put(r.code().trim().toUpperCase(Locale.ROOT), r);
+            }
+        }
+        for (PublicRoomInfo r : this.relayPublicRooms) {
+            if (r != null && r.code() != null && !r.code().isBlank()) {
+                byCode.putIfAbsent(r.code().trim().toUpperCase(Locale.ROOT), r);
+            }
+        }
+        List<PublicRoomInfo> merged = new ArrayList<>(byCode.values());
+        merged.sort((a, b) -> {
+            if (a.isRadio() != b.isRadio()) {
+                return a.isRadio() ? -1 : 1;
+            }
+            int cmp = Integer.compare(b.membersCount(), a.membersCount());
+            if (cmp != 0) {
+                return cmp;
+            }
+            return a.code().compareToIgnoreCase(b.code());
+        });
+        this.publicRooms.clear();
+        this.publicRooms.addAll(merged);
     }
 
     public static void registerModUser(UUID uuid) {
@@ -472,21 +816,38 @@ public class PlayerBadgeManager {
     }
 
     public void onServerJoined(class_310 mc) {
+        boolean wasUsingRelayRoom = this.activeRoomTransport == RoomTransport.RELAY && this.isInRoom();
         this.pluginAvailable = false;
         this.pluginHelloSent = false;
         this.serverProximityEnabled = false;
         this.pluginRadioAllowed = false;
         this.serverJoinedAtMs = System.currentTimeMillis();
-        this.clockEstimator.reset();
+        this.pluginClockEstimator.reset();
         this.pendingPluginClockPings.clear();
         this.pendingRustClockPings.clear();
-        this.publicRooms.clear();
-        this.clearSyncedPlaybackState(false);
+        this.pluginModUsers.clear();
+        this.pluginPublicRooms = Collections.emptyList();
+        this.rebuildMergedPublicRooms();
+        this.rebuildActiveModUsers();
+        if (!wasUsingRelayRoom) {
+            this.clearSyncedPlaybackState(false);
+        }
         this.trySendPluginHello();
+        if (this.relayWs != null && this.isRelayConnected()) {
+            this.sendHandshake(mc);
+            if (wasUsingRelayRoom && this.currentRoom != null && !this.currentRoom.isEmpty()) {
+                if (this.isHost) {
+                    this.sendResumeRoomJson(this.relayWs, this.currentRoom, this.currentRoomPassword);
+                } else {
+                    this.sendJoinRoomJson(this.relayWs, this.currentRoom, this.currentRoomPassword);
+                }
+            }
+            this.requestServerRooms();
+        }
     }
 
     public void onServerDisconnected() {
-        boolean wasUsingPlugin = this.pluginAvailable;
+        boolean wasUsingPlugin = this.pluginAvailable && this.activeRoomTransport == RoomTransport.PLUGIN;
         boolean wasRoomHost = this.isHost;
         this.pluginAvailable = false;
         this.pluginHelloSent = false;
@@ -494,23 +855,45 @@ public class PlayerBadgeManager {
         this.pluginRadioAllowed = false;
         this.serverJoinedAtMs = 0L;
         this.pendingPluginClockPings.clear();
-        this.publicRooms.clear();
+        this.pluginModUsers.clear();
+        this.pluginPublicRooms = Collections.emptyList();
+        this.rebuildMergedPublicRooms();
+        this.rebuildActiveModUsers();
         this.proximityListeningActive = false;
         this.proximityVolumeMultiplier = 1.0f;
         this.proximityHostName = "";
         this.proximityDistanceBlocks = 0.0f;
         if (wasUsingPlugin) {
+            this.activeRoomTransport = RoomTransport.NONE;
             this.currentRoom = null;
             this.isHost = false;
             this.roomIsRadio = false;
             this.roomHostName = "";
             this.roomHasPassword = false;
             this.currentRoomPassword = null;
+            this.hostReconnecting = false;
+            this.hostReconnectGraceSec = 0L;
             this.roomMembers.clear();
             this.clearSyncedPlaybackState(!wasRoomHost);
             com.example.yandexmusichud.compat.VoiceChatCompat.onRoomLeft();
         }
-        this.clockEstimator.reset();
+        this.pluginClockEstimator.reset();
+    }
+
+    public void forceReconnect() {
+        this.setUiFeedback(UiFeedbackLevel.INFO, "Переподключение к сети…");
+        this.trySendPluginHello();
+        if (HudConfig.INSTANCE.relayServerEnabled) {
+            WebSocket prev = this.relayWs;
+            if (prev != null) {
+                this.clearRelayWsIfMatch(prev);
+            }
+            this.lastRelayAttempt = 0L;
+            this.tryConnectRelay();
+        }
+        if (this.pluginAvailable) {
+            this.sendPluginPacket(MusicSyncPacketCodec.encodeListRooms());
+        }
     }
 
     private void trySendPluginHello() {
@@ -563,10 +946,16 @@ public class PlayerBadgeManager {
             }
         }
 
-        if (this.ntpBurstRemaining > 0 && now >= this.nextNtpBurstAtMs) {
-            this.ntpBurstRemaining--;
-            this.nextNtpBurstAtMs = now + 250L;
-            this.sendClockPing(now);
+        if (this.pluginAvailable && this.pluginNtpBurstRemaining > 0 && now >= this.nextPluginNtpBurstAtMs) {
+            this.pluginNtpBurstRemaining--;
+            this.nextPluginNtpBurstAtMs = now + 250L;
+            this.sendPluginClockPing(now);
+        }
+
+        if (this.relayWs != null && this.relayNtpBurstRemaining > 0 && now >= this.nextRelayNtpBurstAtMs) {
+            this.relayNtpBurstRemaining--;
+            this.nextRelayNtpBurstAtMs = now + 250L;
+            this.sendRelayClockPing(now);
         }
 
         if (now - this.lastTickUpdate >= 250L) {
@@ -588,11 +977,11 @@ public class PlayerBadgeManager {
 
     private void checkConnectionsAndKeepalive(class_310 mc, long now) {
         if (this.pluginAvailable) {
-            if (now - this.lastClockPingTime >= 4000L) {
-                this.lastClockPingTime = now;
-                this.sendClockPing(now);
+            long pluginInterval = this.activeRoomTransport == RoomTransport.PLUGIN ? 4000L : 15000L;
+            if (now - this.lastPluginClockPingTime >= pluginInterval) {
+                this.lastPluginClockPingTime = now;
+                this.sendPluginClockPing(now);
             }
-            return;
         }
 
         if (!HudConfig.INSTANCE.relayServerEnabled) {
@@ -601,74 +990,86 @@ public class PlayerBadgeManager {
             }
             return;
         }
+
         String currentAddress = "singleplayer";
         if (mc.method_1558() != null && mc.method_1558().field_3761 != null) {
             currentAddress = mc.method_1558().field_3761;
         }
-        this.lastServerAddress = currentAddress;
+        String normAddr = normalizeServerAddress(currentAddress);
+        this.lastServerAddress = normAddr;
         WebSocket ws = this.relayWs;
-        if (ws != null && mc.field_1724 != null && (!this.handshakeSentForConnection || !currentAddress.equalsIgnoreCase(this.lastSentHandshakeAddress))) {
+        if (ws != null && (!this.handshakeSentForConnection || !normAddr.equalsIgnoreCase(this.lastSentHandshakeAddress))) {
             this.sendHandshake(mc);
         }
         if (this.relayWs == null && !this.isConnectingRelay) {
-            if (this.serverJoinedAtMs > 0L && now - this.serverJoinedAtMs < 1200L) {
-                return;
-            }
             if (now - this.lastRelayAttempt > 5000L) {
                 this.lastRelayAttempt = now;
                 this.tryConnectRelay();
             }
         } else if (ws != null) {
-            if (now - this.lastClockPingTime >= 4000L) {
-                this.lastClockPingTime = now;
-                this.sendClockPing(now);
+            long relayInterval = this.activeRoomTransport == RoomTransport.RELAY ? 4000L : 18000L;
+            if (now - this.lastRelayClockPingTime >= relayInterval) {
+                this.lastRelayClockPingTime = now;
+                this.sendRelayClockPing(now);
             }
         }
     }
 
-    private void sendClockPing(long now) {
-        int seq = ++this.clockPingSeq;
-        if (this.pluginAvailable) {
-            this.pendingPluginClockPings.put(seq, now);
-            if (this.pendingPluginClockPings.size() > 32) {
-                this.pendingPluginClockPings.clear();
-            }
-            this.sendPluginPacket(MusicSyncPacketCodec.encodeClockPing(now, seq));
+    private void sendPluginClockPing(long now) {
+        if (!this.pluginAvailable) {
             return;
         }
+        int seq = ++this.clockPingSeq;
+        this.pendingPluginClockPings.put(seq, now);
+        if (this.pendingPluginClockPings.size() > 32) {
+            this.pendingPluginClockPings.clear();
+        }
+        this.sendPluginPacket(MusicSyncPacketCodec.encodeClockPing(now, seq));
+    }
+
+    private void sendRelayClockPing(long now) {
         WebSocket ws = this.relayWs;
-        if (ws != null) {
-            this.pendingRustClockPings.put(seq, now);
-            if (this.pendingRustClockPings.size() > 32) {
-                this.pendingRustClockPings.clear();
-            }
-            JsonObject msg = new JsonObject();
-            msg.addProperty("event", "clock_ping");
-            msg.addProperty("client_time_ms", now);
-            msg.addProperty("seq", seq);
-            try {
-                ws.sendText(msg.toString(), true);
-            } catch (Throwable ignored) {
-                this.clearRelayWsIfMatch(ws);
-            }
+        if (ws == null) {
+            return;
+        }
+        int seq = ++this.clockPingSeq;
+        this.pendingRustClockPings.put(seq, now);
+        if (this.pendingRustClockPings.size() > 32) {
+            this.pendingRustClockPings.clear();
+        }
+        JsonObject msg = new JsonObject();
+        msg.addProperty("event", "clock_ping");
+        msg.addProperty("client_time_ms", now);
+        msg.addProperty("seq", seq);
+        try {
+            ws.sendText(msg.toString(), true);
+        } catch (Throwable ignored) {
+            this.clearRelayWsIfMatch(ws);
         }
     }
 
-    private void startNtpBurst(long now) {
-        this.ntpBurstRemaining = 4;
-        this.nextNtpBurstAtMs = now + 40L;
-        this.lastClockPingTime = now;
+    private void startPluginNtpBurst(long now) {
+        this.pluginNtpBurstRemaining = 4;
+        this.nextPluginNtpBurstAtMs = now + 40L;
+        this.lastPluginClockPingTime = now;
+    }
+
+    private void startRelayNtpBurst(long now) {
+        this.relayNtpBurstRemaining = 4;
+        this.nextRelayNtpBurstAtMs = now + 40L;
+        this.lastRelayClockPingTime = now;
     }
 
     private void sendStatsReport() {
-        int ping = Math.max(0, this.relayPingMs);
         int drift = (int) Math.max(-60000L, Math.min(60000L, LocalMusicPlayer.getInstance().getLastCalculatedDriftMs()));
-        if (this.pluginAvailable) {
+        if (this.activeRoomTransport == RoomTransport.PLUGIN || (!this.isInRoom() && this.isProximityListeningActive() && this.pluginAvailable)) {
+            int ping = Math.max(0, this.pluginPingMs);
             this.sendPluginPacket(MusicSyncPacketCodec.encodeReportStats(ping, drift));
             return;
         }
         WebSocket ws = this.relayWs;
-        if (ws != null && this.isInRoom()) {
+        if (ws != null && this.isInRoom() && this.activeRoomTransport == RoomTransport.RELAY) {
+            int ping = Math.max(0, this.relayPingMs);
             JsonObject msg = new JsonObject();
             msg.addProperty("event", "report_sync_stats");
             msg.addProperty("ping_ms", ping);
@@ -685,6 +1086,10 @@ public class PlayerBadgeManager {
             this.relayWs = null;
             this.handshakeSentForConnection = false;
             this.lastSentHandshakeAddress = "";
+            this.relayModUsers.clear();
+            this.relayPublicRooms = Collections.emptyList();
+            this.rebuildMergedPublicRooms();
+            this.rebuildActiveModUsers();
         }
         if (ws != null) {
             try {
@@ -695,7 +1100,7 @@ public class PlayerBadgeManager {
     }
 
     private synchronized void tryConnectRelay() {
-        if (this.pluginAvailable || !HudConfig.INSTANCE.relayServerEnabled || this.isConnectingRelay) {
+        if (!HudConfig.INSTANCE.relayServerEnabled || this.isConnectingRelay) {
             return;
         }
         if (this.relayWs != null) {
@@ -715,7 +1120,7 @@ public class PlayerBadgeManager {
                     WebSocket prev;
                     synchronized (PlayerBadgeManager.this) {
                         isConnectingRelay = false;
-                        if (!HudConfig.INSTANCE.relayServerEnabled || pluginAvailable) {
+                        if (!HudConfig.INSTANCE.relayServerEnabled) {
                             try {
                                 webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "unused");
                             } catch (Throwable ignored) {
@@ -738,9 +1143,9 @@ public class PlayerBadgeManager {
                         }
                     }
                     class_310 mc = class_310.method_1551();
-                    clockEstimator.reset();
+                    relayClockEstimator.reset();
                     sendHandshake(mc);
-                    startNtpBurst(System.currentTimeMillis());
+                    startRelayNtpBurst(System.currentTimeMillis());
 
                     String action = pendingRoomAction;
                     String joinCode = pendingJoinCode;
@@ -752,7 +1157,7 @@ public class PlayerBadgeManager {
                         sendCreateRoomJson(webSocket, joinPass);
                     } else if ("JOIN".equals(action) && joinCode != null && !joinCode.isEmpty()) {
                         sendJoinRoomJson(webSocket, joinCode, joinPass);
-                    } else if (currentRoom != null && !currentRoom.isEmpty()) {
+                    } else if (activeRoomTransport == RoomTransport.RELAY && currentRoom != null && !currentRoom.isEmpty()) {
                         if (isHost) {
                             sendResumeRoomJson(webSocket, currentRoom, currentRoomPassword);
                         } else {
@@ -781,8 +1186,13 @@ public class PlayerBadgeManager {
                             relayWs = null;
                             handshakeSentForConnection = false;
                             lastSentHandshakeAddress = "";
+                            relayModUsers.clear();
+                            relayPublicRooms = Collections.emptyList();
+                            rebuildMergedPublicRooms();
+                            rebuildActiveModUsers();
                         }
                     }
+                    refreshSyncScreenAsync();
                     return WebSocket.Listener.super.onClose(webSocket, statusCode, reason);
                 }
 
@@ -794,8 +1204,13 @@ public class PlayerBadgeManager {
                             relayWs = null;
                             handshakeSentForConnection = false;
                             lastSentHandshakeAddress = "";
+                            relayModUsers.clear();
+                            relayPublicRooms = Collections.emptyList();
+                            rebuildMergedPublicRooms();
+                            rebuildActiveModUsers();
                         }
                     }
+                    refreshSyncScreenAsync();
                 }
             }).exceptionally(ex -> {
                 synchronized (PlayerBadgeManager.this) {
@@ -857,18 +1272,26 @@ public class PlayerBadgeManager {
 
     public void sendHandshake(class_310 mc) {
         WebSocket ws = this.relayWs;
-        if (ws == null || mc == null || mc.field_1724 == null) {
+        if (ws == null) {
             return;
         }
-        String sIp = "singleplayer";
-        if (mc.method_1558() != null && mc.method_1558().field_3761 != null) {
-            sIp = mc.method_1558().field_3761;
+        String uuidStr = this.resolveLocalPlayerUuidString(mc);
+        String nameStr = this.resolveLocalPlayerName(mc);
+        if (uuidStr == null || uuidStr.isEmpty()) {
+            uuidStr = UUID.nameUUIDFromBytes(("OfflinePlayer:" + nameStr).getBytes(StandardCharsets.UTF_8)).toString();
         }
-        this.lastServerAddress = sIp;
+        String rawIp = "singleplayer";
+        if (mc != null && mc.method_1558() != null && mc.method_1558().field_3761 != null) {
+            rawIp = mc.method_1558().field_3761;
+        }
+        String sIp = normalizeServerAddress(rawIp);
+        if (mc != null && mc.field_1724 != null) {
+            this.lastServerAddress = sIp;
+        }
         JsonObject msg = new JsonObject();
         msg.addProperty("event", "handshake");
-        msg.addProperty("uuid", mc.field_1724.method_5667().toString());
-        msg.addProperty("name", mc.field_1724.method_5477().getString());
+        msg.addProperty("uuid", uuidStr);
+        msg.addProperty("name", nameStr);
         msg.addProperty("server", sIp);
         msg.addProperty("version", "2.8.1");
         try {
@@ -909,19 +1332,39 @@ public class PlayerBadgeManager {
             return 0L;
         }
         long now = System.currentTimeMillis();
-        if (this.syncedAnchorServerMs > 0L && this.clockEstimator.isLocked() && this.syncedTrack != null
+        SyncClockEstimator clk = this.getClockEstimator();
+        if (this.syncedAnchorServerMs > 0L && clk.isLocked() && this.syncedTrack != null
                 && state.title().equals(this.syncedTrack.title()) && state.artist().equals(this.syncedTrack.artist())) {
             float speed = state.playbackSpeed() > 0.05f ? state.playbackSpeed() : 1.0f;
-            return this.clockEstimator.computeTargetTrackPosMs(this.syncedAnchorPosMs, this.syncedAnchorServerMs, state.isPlaying(), speed, state.durationMs(), now);
+            return clk.computeTargetTrackPosMs(this.syncedAnchorPosMs, this.syncedAnchorServerMs, state.isPlaying(), speed, state.durationMs(), now);
         }
         long basePos = state.getInterpolatedPositionMs();
-        if (state.isPlaying() && this.relayPingMs > 0) {
-            basePos += (long) (this.relayPingMs / 2);
+        int ping = this.getRelayPingMs();
+        if (state.isPlaying() && ping > 0) {
+            basePos += (long) (ping / 2);
         }
         if (state.durationMs() > 0L) {
             return Math.max(0L, Math.min(state.durationMs(), basePos));
         }
         return Math.max(0L, basePos);
+    }
+
+    private void leavePluginRoomOnly() {
+        if (this.activeRoomTransport == RoomTransport.PLUGIN && this.isInRoom() && this.pluginAvailable) {
+            this.sendPluginPacket(MusicSyncPacketCodec.encodeLeaveRoom());
+        }
+    }
+
+    private void leaveRelayRoomOnly() {
+        if (this.activeRoomTransport == RoomTransport.RELAY && this.isInRoom()) {
+            WebSocket ws = this.relayWs;
+            if (ws != null) {
+                try {
+                    ws.sendText("{\"event\":\"leave_room\"}", true);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
     public void createRoom() {
@@ -935,21 +1378,95 @@ public class PlayerBadgeManager {
     public void createRoom(String password, boolean isRadio) {
         String cleanPassword = (password != null && !password.trim().isEmpty()) ? password.trim() : null;
         this.currentRoomPassword = cleanPassword;
+        this.pendingRoomIsRadio = isRadio;
+        this.fallbackRelayJoinCode = null;
         this.resetHostSendSnapshot();
-        if (this.pluginAvailable) {
-            this.sendPluginPacket(MusicSyncPacketCodec.encodeCreateRoom(cleanPassword != null ? cleanPassword : "", isRadio));
+
+        if (isRadio) {
+            if (!this.pluginAvailable) {
+                this.setUiFeedback(UiFeedbackLevel.ERROR, "Радио работает только на сервере с плагином");
+                this.refreshSyncScreenAsync();
+                return;
+            }
+            this.leaveRelayRoomOnly();
+            this.setUiFeedback(UiFeedbackLevel.INFO, "Запуск радио…");
+            this.sendPluginPacket(MusicSyncPacketCodec.encodeCreateRoom(cleanPassword != null ? cleanPassword : "", true));
+            this.refreshSyncScreenAsync();
             return;
         }
+
+        if (this.pluginAvailable && (!this.preferRelayForCreate || !HudConfig.INSTANCE.relayServerEnabled)) {
+            this.leaveRelayRoomOnly();
+            this.setUiFeedback(UiFeedbackLevel.INFO, "Создание комнаты на сервере…");
+            this.sendPluginPacket(MusicSyncPacketCodec.encodeCreateRoom(cleanPassword != null ? cleanPassword : "", false));
+            this.refreshSyncScreenAsync();
+            return;
+        }
+
+        if (HudConfig.INSTANCE.relayServerEnabled) {
+            this.leavePluginRoomOnly();
+            this.createViaRelay(cleanPassword);
+            return;
+        }
+
+        if (this.pluginAvailable) {
+            this.leaveRelayRoomOnly();
+            this.setUiFeedback(UiFeedbackLevel.INFO, "Создание комнаты на сервере…");
+            this.sendPluginPacket(MusicSyncPacketCodec.encodeCreateRoom(cleanPassword != null ? cleanPassword : "", false));
+            this.refreshSyncScreenAsync();
+            return;
+        }
+
+        this.setUiFeedback(UiFeedbackLevel.ERROR, "Нет подключения к сети");
+        this.refreshSyncScreenAsync();
+    }
+
+    private void createViaRelay(String cleanPassword) {
+        this.setUiFeedback(UiFeedbackLevel.INFO, "Создание комнаты…");
         WebSocket ws = this.relayWs;
         if (ws == null) {
             this.pendingRoomAction = "CREATE";
             this.pendingJoinCode = null;
             this.pendingJoinPassword = cleanPassword;
             this.tryConnectRelay();
+            this.refreshSyncScreenAsync();
             return;
         }
         this.pendingRoomAction = null;
         this.sendCreateRoomJson(ws, cleanPassword);
+        this.refreshSyncScreenAsync();
+    }
+
+    private void joinViaRelay(String cleanCode, String cleanPassword) {
+        if (!HudConfig.INSTANCE.relayServerEnabled) {
+            this.setUiFeedback(UiFeedbackLevel.ERROR, "Облачный релей отключен в настройках");
+            this.refreshSyncScreenAsync();
+            return;
+        }
+        WebSocket ws = this.relayWs;
+        if (this.relayWs == null) {
+            this.pendingRoomAction = "JOIN";
+            this.pendingJoinCode = cleanCode;
+            this.pendingJoinPassword = cleanPassword;
+            this.tryConnectRelay();
+            this.refreshSyncScreenAsync();
+            return;
+        }
+        this.pendingRoomAction = null;
+        this.sendJoinRoomJson(ws, cleanCode, cleanPassword);
+        this.refreshSyncScreenAsync();
+    }
+
+    private static boolean listContainsRoomCode(List<PublicRoomInfo> list, String cleanCode) {
+        if (list == null || cleanCode == null) {
+            return false;
+        }
+        for (PublicRoomInfo r : list) {
+            if (r != null && cleanCode.equalsIgnoreCase(r.code())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void joinRoom(String code) {
@@ -957,38 +1474,89 @@ public class PlayerBadgeManager {
     }
 
     public void joinRoom(String code, String password) {
-        if (code == null || code.trim().isEmpty()) {
+        this.joinRoomOnTransport(code, password, RoomTransport.NONE);
+    }
+
+    public void joinRoomOnTransport(String code, String password, RoomTransport preferredTransport) {
+        String cleanCode = normalizeRoomCodeInput(code);
+        if (cleanCode.isEmpty()) {
+            this.setUiFeedback(UiFeedbackLevel.WARN, "Введите код комнаты");
+            this.refreshSyncScreenAsync();
             return;
         }
-        String cleanCode = code.trim().toUpperCase(Locale.ROOT);
+        if (this.isInRoom() && cleanCode.equalsIgnoreCase(this.currentRoom)) {
+            if (this.isHost) {
+                this.setUiFeedback(UiFeedbackLevel.INFO, "Вы уже ведёте комнату " + this.currentRoom);
+            } else {
+                this.requestResync();
+                this.setUiFeedback(UiFeedbackLevel.INFO, "Синхронизация обновлена");
+            }
+            this.refreshSyncScreenAsync();
+            return;
+        }
         String cleanPassword = (password != null && !password.trim().isEmpty()) ? password.trim() : null;
         this.currentRoomPassword = cleanPassword;
-        if (this.pluginAvailable) {
+        this.lastAttemptedJoinCode = cleanCode;
+        this.fallbackRelayJoinCode = null;
+        this.fallbackRelayJoinPassword = null;
+        this.fallbackRelayJoinDeadlineMs = 0L;
+        this.setUiFeedback(UiFeedbackLevel.INFO, "Вход в " + cleanCode + "…");
+
+        RoomTransport resolved = preferredTransport != null ? preferredTransport : RoomTransport.NONE;
+        if (resolved == RoomTransport.NONE) {
+            if ("RADIO".equals(cleanCode) || listContainsRoomCode(this.pluginPublicRooms, cleanCode)) {
+                resolved = RoomTransport.PLUGIN;
+            } else if (listContainsRoomCode(this.relayPublicRooms, cleanCode)) {
+                resolved = RoomTransport.RELAY;
+            }
+        }
+
+        if (resolved == RoomTransport.PLUGIN) {
+            if (!this.pluginAvailable) {
+                if ("RADIO".equals(cleanCode)) {
+                    this.setUiFeedback(UiFeedbackLevel.ERROR, "Радио доступно на серверах с плагином");
+                    this.refreshSyncScreenAsync();
+                    return;
+                }
+                this.joinViaRelay(cleanCode, cleanPassword);
+                return;
+            }
+            this.leaveRelayRoomOnly();
             this.sendPluginPacket(MusicSyncPacketCodec.encodeJoinRoom(cleanCode, cleanPassword != null ? cleanPassword : ""));
+            this.refreshSyncScreenAsync();
             return;
         }
-        WebSocket ws = this.relayWs;
-        if (ws == null) {
-            this.pendingRoomAction = "JOIN";
-            this.pendingJoinCode = cleanCode;
-            this.pendingJoinPassword = cleanPassword;
-            this.tryConnectRelay();
+
+        if (resolved == RoomTransport.RELAY) {
+            this.leavePluginRoomOnly();
+            this.joinViaRelay(cleanCode, cleanPassword);
             return;
         }
-        this.pendingRoomAction = null;
-        this.sendJoinRoomJson(ws, cleanCode, cleanPassword);
+
+        if (this.pluginAvailable) {
+            if (HudConfig.INSTANCE.relayServerEnabled) {
+                this.fallbackRelayJoinCode = cleanCode;
+                this.fallbackRelayJoinPassword = cleanPassword;
+                this.fallbackRelayJoinDeadlineMs = System.currentTimeMillis() + 4000L;
+            }
+            this.sendPluginPacket(MusicSyncPacketCodec.encodeJoinRoom(cleanCode, cleanPassword != null ? cleanPassword : ""));
+            this.refreshSyncScreenAsync();
+            return;
+        }
+
+        this.joinViaRelay(cleanCode, cleanPassword);
     }
 
     public void requestResync() {
         this.pendingManualResync = true;
-        if (this.pluginAvailable) {
+        if (this.activeRoomTransport == RoomTransport.PLUGIN || (!this.isInRoom() && this.isProximityListeningActive() && this.pluginAvailable)) {
             if (this.isInRoom() || this.isProximityListeningActive()) {
                 this.sendPluginPacket(MusicSyncPacketCodec.encodeRequestResync());
             }
             return;
         }
         WebSocket ws = this.relayWs;
-        if (ws != null && this.isInRoom() && !this.isHost) {
+        if (ws != null && this.isInRoom() && this.activeRoomTransport == RoomTransport.RELAY && !this.isHost) {
             try {
                 ws.sendText("{\"event\":\"request_resync\"}", true);
             } catch (Throwable ignored) {
@@ -999,13 +1567,19 @@ public class PlayerBadgeManager {
     public void requestServerRooms() {
         if (this.pluginAvailable) {
             this.sendPluginPacket(MusicSyncPacketCodec.encodeListRooms());
-            return;
         }
-        WebSocket ws = this.relayWs;
-        if (ws != null) {
-            try {
-                ws.sendText("{\"event\":\"list_server_rooms\"}", true);
-            } catch (Throwable ignored) {
+        if (HudConfig.INSTANCE.relayServerEnabled) {
+            WebSocket ws = this.relayWs;
+            if (ws != null) {
+                if (!this.handshakeSentForConnection) {
+                    this.sendHandshake(class_310.method_1551());
+                }
+                try {
+                    ws.sendText("{\"event\":\"list_server_rooms\"}", true);
+                } catch (Throwable ignored) {
+                }
+            } else {
+                this.tryConnectRelay();
             }
         }
     }
@@ -1015,12 +1589,12 @@ public class PlayerBadgeManager {
             return;
         }
         String target = uuidOrName.trim();
-        if (this.pluginAvailable) {
+        if (this.activeRoomTransport == RoomTransport.PLUGIN && this.pluginAvailable) {
             this.sendPluginPacket(MusicSyncPacketCodec.encodeTransferHost(target));
             return;
         }
         WebSocket ws = this.relayWs;
-        if (ws != null) {
+        if (ws != null && this.activeRoomTransport == RoomTransport.RELAY) {
             JsonObject msg = new JsonObject();
             msg.addProperty("event", "transfer_host");
             msg.addProperty("uuid", target);
@@ -1051,12 +1625,12 @@ public class PlayerBadgeManager {
         if (!this.isRoomHost() || uuidOrName == null || uuidOrName.trim().isEmpty()) {
             return;
         }
-        if (this.pluginAvailable) {
+        if (this.activeRoomTransport == RoomTransport.PLUGIN && this.pluginAvailable) {
             this.sendPluginPacket(MusicSyncPacketCodec.encodeKickPlayer(uuidOrName.trim()));
             return;
         }
         WebSocket ws = this.relayWs;
-        if (ws != null) {
+        if (ws != null && this.activeRoomTransport == RoomTransport.RELAY) {
             JsonObject msg = new JsonObject();
             msg.addProperty("event", "kick_player");
             msg.addProperty("uuid", uuidOrName.trim());
@@ -1071,12 +1645,12 @@ public class PlayerBadgeManager {
         if (!this.isRoomHost() || uuidOrName == null || uuidOrName.trim().isEmpty()) {
             return;
         }
-        if (this.pluginAvailable) {
+        if (this.activeRoomTransport == RoomTransport.PLUGIN && this.pluginAvailable) {
             this.sendPluginPacket(MusicSyncPacketCodec.encodeBanPlayer(uuidOrName.trim()));
             return;
         }
         WebSocket ws = this.relayWs;
-        if (ws != null) {
+        if (ws != null && this.activeRoomTransport == RoomTransport.RELAY) {
             JsonObject msg = new JsonObject();
             msg.addProperty("event", "ban_player");
             msg.addProperty("uuid", uuidOrName.trim());
@@ -1090,30 +1664,36 @@ public class PlayerBadgeManager {
     public void leaveRoom() {
         this.roomSessionGen.incrementAndGet();
         boolean wasHost = this.isHost;
-        if (this.pluginAvailable) {
+        if (this.activeRoomTransport == RoomTransport.PLUGIN && this.pluginAvailable) {
             this.sendPluginPacket(MusicSyncPacketCodec.encodeLeaveRoom());
-        } else {
-            WebSocket ws = this.relayWs;
-            if (ws != null) {
-                try {
-                    ws.sendText("{\"event\":\"leave_room\"}", true);
-                } catch (Throwable ignored) {
-                }
+        } else if (this.activeRoomTransport == RoomTransport.RELAY && this.relayWs != null) {
+            try {
+                this.relayWs.sendText("{\"event\":\"leave_room\"}", true);
+            } catch (Throwable ignored) {
             }
         }
+        this.activeRoomTransport = RoomTransport.NONE;
         this.pendingRoomAction = null;
         this.pendingJoinCode = null;
         this.pendingJoinPassword = null;
+        this.lastAttemptedJoinCode = null;
+        this.fallbackRelayJoinCode = null;
+        this.fallbackRelayJoinPassword = null;
+        this.fallbackRelayJoinDeadlineMs = 0L;
         this.currentRoom = null;
         this.isHost = false;
         this.roomIsRadio = false;
         this.roomHostName = "";
         this.roomHasPassword = false;
         this.currentRoomPassword = null;
+        this.hostReconnecting = false;
+        this.hostReconnectGraceSec = 0L;
         this.roomMembers.clear();
         this.resetHostSendSnapshot();
         this.clearSyncedPlaybackState(!wasHost);
+        this.setUiFeedback(UiFeedbackLevel.INFO, "Вы вышли из комнаты");
         com.example.yandexmusichud.compat.VoiceChatCompat.onRoomLeft();
+        this.refreshSyncScreenAsync();
     }
 
     public synchronized void shutdown() {
@@ -1122,6 +1702,10 @@ public class PlayerBadgeManager {
         this.isConnectingRelay = false;
         this.handshakeSentForConnection = false;
         this.lastSentHandshakeAddress = "";
+        this.relayModUsers.clear();
+        this.relayPublicRooms = Collections.emptyList();
+        this.rebuildMergedPublicRooms();
+        this.rebuildActiveModUsers();
         if (ws != null) {
             try {
                 ws.sendClose(WebSocket.NORMAL_CLOSURE, "shutdown");
@@ -1151,6 +1735,11 @@ public class PlayerBadgeManager {
         if (!asRoomHost && !asProxHost) {
             return;
         }
+        boolean usePluginForRoom = asRoomHost && this.activeRoomTransport == RoomTransport.PLUGIN && this.pluginAvailable;
+        boolean useRelayForRoom = asRoomHost && this.activeRoomTransport == RoomTransport.RELAY && this.relayWs != null;
+        if (!usePluginForRoom && !useRelayForRoom && !asProxHost) {
+            return;
+        }
         if (state == null || !state.isActive()) {
             if (this.hadActiveProximityTrackSent && asProxHost) {
                 this.hadActiveProximityTrackSent = false;
@@ -1158,9 +1747,6 @@ public class PlayerBadgeManager {
                 SyncedTrackData clear = new SyncedTrackData("", "", "", 0L, 0L, "stopped", "", "", 1.0f, 0L, 0L, "stop", 0);
                 this.sendPluginPacket(MusicSyncPacketCodec.encodeUpdateTrack(clear));
             }
-            return;
-        }
-        if (!this.pluginAvailable && this.relayWs == null) {
             return;
         }
 
@@ -1240,7 +1826,7 @@ public class PlayerBadgeManager {
             eventKind = "offset_change";
         }
 
-        long heartbeatMs = this.pluginAvailable ? 350L : 500L;
+        long heartbeatMs = usePluginForRoom ? 350L : 500L;
         if (eventKind == null && (now - this.lastTrackUpdateSent < heartbeatMs)) {
             return;
         }
@@ -1260,9 +1846,8 @@ public class PlayerBadgeManager {
             this.hadActiveProximityTrackSent = true;
         }
 
-        long anchorServerMs = this.clockEstimator.isLocked() ? this.clockEstimator.toServerTimeMs(now) : 0L;
-
-        if (this.pluginAvailable) {
+        if (usePluginForRoom || asProxHost) {
+            long anchorServerMs = this.pluginClockEstimator.isLocked() ? this.pluginClockEstimator.toServerTimeMs(now) : 0L;
             SyncedTrackData pktTrack = new SyncedTrackData(
                     state.artist(),
                     state.title(),
@@ -1279,13 +1864,16 @@ public class PlayerBadgeManager {
                     hostLyricsOffset
             );
             this.sendPluginPacket(MusicSyncPacketCodec.encodeUpdateTrack(pktTrack));
-            return;
+            if (!useRelayForRoom) {
+                return;
+            }
         }
 
         WebSocket ws = this.relayWs;
-        if (ws == null) {
+        if (ws == null || !useRelayForRoom) {
             return;
         }
+        long relayAnchorMs = this.relayClockEstimator.isLocked() ? this.relayClockEstimator.toServerTimeMs(now) : 0L;
         String combinedCover = !directMp3Url.isEmpty() ? (coverUrl + "|" + directMp3Url) : coverUrl;
         JsonObject trackJson = new JsonObject();
         trackJson.addProperty("artist", state.artist());
@@ -1297,7 +1885,7 @@ public class PlayerBadgeManager {
         trackJson.addProperty("direct_url", directMp3Url);
         trackJson.addProperty("cover_url", combinedCover);
         trackJson.addProperty("playback_speed", speed);
-        trackJson.addProperty("anchor_server_time_ms", anchorServerMs);
+        trackJson.addProperty("anchor_server_time_ms", relayAnchorMs);
         trackJson.addProperty("event_kind", eventKind);
         trackJson.addProperty("lyrics_offset_ms", hostLyricsOffset);
 
@@ -1438,7 +2026,8 @@ public class PlayerBadgeManager {
 
         float cleanSpeed = (Float.isFinite(playbackSpeed) && playbackSpeed >= 0.05f && playbackSpeed <= 4.0f) ? playbackSpeed : 1.0f;
         long nowLocal = System.currentTimeMillis();
-        long localAnchorMs = (anchorServerMs > 0L && this.clockEstimator.isLocked()) ? this.clockEstimator.toLocalTimeMs(anchorServerMs) : nowLocal;
+        SyncClockEstimator clk = this.getClockEstimator();
+        long localAnchorMs = (anchorServerMs > 0L && clk.isLocked()) ? clk.toLocalTimeMs(anchorServerMs) : nowLocal;
 
         this.syncedAnchorPosMs = posMs;
         this.syncedAnchorServerMs = anchorServerMs;
@@ -1486,12 +2075,9 @@ public class PlayerBadgeManager {
                     this.serverProximityRadius = ack.proximityRadius();
                     this.pluginRadioAllowed = ack.radioAllowed();
                     if (newlyConnected) {
-                        if (this.relayWs != null) {
-                            this.shutdown();
-                        }
-                        this.clockEstimator.reset();
-                        this.startNtpBurst(nowRecv);
-                        this.requestServerRooms();
+                        this.pluginClockEstimator.reset();
+                        this.startPluginNtpBurst(nowRecv);
+                        this.sendPluginPacket(MusicSyncPacketCodec.encodeListRooms());
                         if (this.proximityBroadcastEnabled || this.proximityListenEnabled) {
                             this.sendPluginPacket(MusicSyncPacketCodec.encodeSetProximity(this.proximityBroadcastEnabled, this.proximityListenEnabled));
                         }
@@ -1500,60 +2086,96 @@ public class PlayerBadgeManager {
                 }
                 case ClockPong pong -> {
                     this.pendingPluginClockPings.remove(pong.seq());
-                    this.clockEstimator.recordSample(pong.clientTimeMs(), pong.serverRecvMs(), pong.serverSendMs(), nowRecv);
-                    this.relayPingMs = (int) Math.max(0L, Math.min(9999L, this.clockEstimator.getBestRttMs()));
+                    this.pluginClockEstimator.recordSample(pong.clientTimeMs(), pong.serverRecvMs(), pong.serverSendMs(), nowRecv);
+                    this.pluginPingMs = (int) Math.max(0L, Math.min(9999L, this.pluginClockEstimator.getBestRttMs()));
                 }
                 case ModUsers users -> {
+                    this.pluginModUsers.clear();
                     for (UUID u : users.uuids()) {
-                        registerModUser(u);
+                        if (u != null) {
+                            this.pluginModUsers.add(u);
+                        }
                     }
+                    this.rebuildActiveModUsers();
                 }
                 case RoomState rs -> {
                     class_310 mc = class_310.method_1551();
+                    String localUuid = this.resolveLocalPlayerUuidString(mc);
                     switch (rs.mode()) {
                         case MusicSyncPacketCodec.ROOM_MODE_CREATED -> {
                             this.roomSessionGen.incrementAndGet();
+                            this.activeRoomTransport = RoomTransport.PLUGIN;
+                            this.lastAttemptedJoinCode = null;
+                            this.fallbackRelayJoinCode = null;
                             this.currentRoom = rs.roomCode();
                             this.isHost = true;
                             this.roomIsRadio = rs.isRadio();
                             this.roomHasPassword = rs.hasPassword();
                             this.roomHostName = rs.hostName();
+                            this.hostReconnecting = false;
+                            this.hostReconnectGraceSec = 0L;
                             this.proximityListeningActive = false;
                             this.resetHostSendSnapshot();
+                            this.setUiFeedback(UiFeedbackLevel.SUCCESS, rs.isRadio() ? "Радио запущено" : ("Комната " + this.currentRoom + " создана"));
                             com.example.yandexmusichud.compat.VoiceChatCompat.onRoomJoined(this.currentRoom, "");
-                            sendChatAsync(mc, "§b♫ [Music Sync] §aКомната §e" + this.currentRoom + " §aсоздана на сервере!" + (rs.isRadio() ? " §6[РАДИО]" : "") + (rs.hasPassword() ? " §6[С паролем]" : ""));
+                            sendChatAsync(mc, "§b♫ [Music Sync] §aКомната §e" + this.currentRoom + " §aсоздана на сервере!" + (rs.isRadio() ? " §6[Радио]" : "") + (rs.hasPassword() ? " §6[С паролем]" : ""));
                             this.refreshSyncScreenAsync();
                         }
                         case MusicSyncPacketCodec.ROOM_MODE_JOINED -> {
                             this.roomSessionGen.incrementAndGet();
+                            this.activeRoomTransport = RoomTransport.PLUGIN;
+                            this.lastAttemptedJoinCode = null;
+                            this.fallbackRelayJoinCode = null;
                             this.currentRoom = rs.roomCode();
-                            this.isHost = false;
+                            this.isHost = localUuid != null && rs.hostUuid() != null && localUuid.equalsIgnoreCase(rs.hostUuid());
                             this.roomIsRadio = rs.isRadio();
                             this.roomHasPassword = rs.hasPassword();
                             this.roomHostName = rs.hostName();
+                            this.hostReconnecting = false;
+                            this.hostReconnectGraceSec = 0L;
                             this.proximityListeningActive = false;
+                            if (this.isHost) {
+                                this.resetHostSendSnapshot();
+                            }
+                            this.setUiFeedback(UiFeedbackLevel.SUCCESS, "Вы в комнате " + this.currentRoom);
                             com.example.yandexmusichud.compat.VoiceChatCompat.onRoomJoined(this.currentRoom, this.roomHostName);
                             sendChatAsync(mc, "§b♫ [Music Sync] §aВы вошли в комнату §e" + this.currentRoom + " §7(Хост: §f" + this.roomHostName + "§7)");
                             this.refreshSyncScreenAsync();
                         }
                         case MusicSyncPacketCodec.ROOM_MODE_CLOSED, MusicSyncPacketCodec.ROOM_MODE_KICKED -> {
-                            sendChatAsync(mc, "§b♫ [Music Sync] §c" + (rs.reason().isEmpty() ? "Сессия завершена." : rs.reason()));
-                            this.leaveRoomLocalOnly();
-                            this.refreshSyncScreenAsync();
+                            if (this.activeRoomTransport == RoomTransport.PLUGIN || this.activeRoomTransport == RoomTransport.NONE) {
+                                String reason = rs.reason().isEmpty() ? "Сессия завершена." : rs.reason();
+                                sendChatAsync(mc, "§b♫ [Music Sync] §c" + reason);
+                                this.leaveRoomLocalOnly();
+                                this.setUiFeedback(UiFeedbackLevel.WARN, reason);
+                                this.refreshSyncScreenAsync();
+                            }
                         }
                         case MusicSyncPacketCodec.ROOM_MODE_HOST_RECONNECTING -> {
-                            sendChatAsync(mc, "§b♫ [Music Sync] §eХост §f" + rs.hostName() + " §eпереподключается (ожидание " + Math.max(1L, rs.extraMs() / 1000L) + " сек)...");
+                            long sec = Math.max(1L, rs.extraMs() / 1000L);
+                            this.hostReconnecting = true;
+                            this.hostReconnectGraceSec = sec;
+                            this.setUiFeedback(UiFeedbackLevel.WARN, "Ждём переподключения хоста (" + sec + " с)");
+                            sendChatAsync(mc, "§b♫ [Music Sync] §eХост §f" + rs.hostName() + " §eпереподключается (ожидание " + sec + " сек)...");
+                            this.refreshSyncScreenAsync();
                         }
                         case MusicSyncPacketCodec.ROOM_MODE_HOST_RESUMED -> {
+                            this.hostReconnecting = false;
+                            this.hostReconnectGraceSec = 0L;
+                            this.setUiFeedback(UiFeedbackLevel.SUCCESS, "Хост " + rs.hostName() + " вернулся");
                             sendChatAsync(mc, "§b♫ [Music Sync] §aХост §f" + rs.hostName() + " §aвернулся в сессию!");
+                            this.refreshSyncScreenAsync();
                         }
                         case MusicSyncPacketCodec.ROOM_MODE_HOST_TRANSFERRED -> {
                             this.roomHostName = rs.hostName();
-                            boolean amINewHost = mc != null && mc.field_1724 != null && mc.field_1724.method_5667().toString().equalsIgnoreCase(rs.hostUuid());
+                            boolean amINewHost = localUuid != null && rs.hostUuid() != null && localUuid.equalsIgnoreCase(rs.hostUuid());
                             this.isHost = amINewHost;
+                            this.hostReconnecting = false;
+                            this.hostReconnectGraceSec = 0L;
                             if (amINewHost) {
                                 this.resetHostSendSnapshot();
                             }
+                            this.setUiFeedback(UiFeedbackLevel.INFO, "Новый хост: " + rs.hostName());
                             sendChatAsync(mc, "§b♫ [Music Sync] §eНовый организатор комнаты: §b" + rs.hostName());
                             this.refreshSyncScreenAsync();
                         }
@@ -1571,6 +2193,8 @@ public class PlayerBadgeManager {
                         this.proximityHostName = st.hostName();
                         this.proximityVolumeMultiplier = Math.max(0.0f, Math.min(1.0f, st.proximityVolume()));
                         LocalMusicPlayer.getInstance().applyLiveVolume();
+                    } else if (this.activeRoomTransport != RoomTransport.PLUGIN) {
+                        return;
                     }
                     SyncedTrackData t = st.track();
                     this.applyIncomingSyncedTrack(
@@ -1591,7 +2215,7 @@ public class PlayerBadgeManager {
                     );
                 }
                 case RoomMembers rm -> {
-                    if (rm.roomCode().equals(this.currentRoom)) {
+                    if (this.activeRoomTransport == RoomTransport.PLUGIN && rm.roomCode().equals(this.currentRoom)) {
                         this.roomMembers.clear();
                         for (RoomMemberEntry e : rm.members()) {
                             this.roomMembers.add(new RoomMember(e.name(), e.uuid(), e.isHost(), e.pingMs(), e.driftMs()));
@@ -1600,10 +2224,12 @@ public class PlayerBadgeManager {
                     }
                 }
                 case ServerRooms sr -> {
-                    this.publicRooms.clear();
+                    List<PublicRoomInfo> next = new ArrayList<>();
                     for (PublicRoomEntry e : sr.rooms()) {
-                        this.publicRooms.add(new PublicRoomInfo(e.code(), e.hostName(), e.membersCount(), e.hasPassword(), e.isRadio(), e.trackTitle(), e.trackArtist()));
+                        next.add(new PublicRoomInfo(e.code(), e.hostName(), e.membersCount(), e.hasPassword(), e.isRadio(), e.trackTitle(), e.trackArtist(), true));
                     }
+                    this.pluginPublicRooms = next;
+                    this.rebuildMergedPublicRooms();
                     this.refreshSyncScreenAsync();
                 }
                 case ProximityUpdate pu -> {
@@ -1626,26 +2252,60 @@ public class PlayerBadgeManager {
                     this.refreshSyncScreenAsync();
                 }
                 case ErrorNotice err -> {
-                    class_310 mc = class_310.method_1551();
-                    sendChatAsync(mc, "§b♫ [Music Sync] §c" + err.message());
+                    String errText = err.message() != null ? err.message() : "Ошибка";
+                    String fbCode = this.fallbackRelayJoinCode;
+                    String fbPass = this.fallbackRelayJoinPassword;
+                    long fbDeadline = this.fallbackRelayJoinDeadlineMs;
+                    String lowErr = errText.toLowerCase(Locale.ROOT);
+                    if (fbCode != null && !fbCode.isEmpty() && nowRecv <= fbDeadline && (lowErr.contains("не найдена") || lowErr.contains("not found"))) {
+                        this.fallbackRelayJoinCode = null;
+                        this.fallbackRelayJoinPassword = null;
+                        this.fallbackRelayJoinDeadlineMs = 0L;
+                        this.joinViaRelay(fbCode, fbPass);
+                        return;
+                    }
+                    this.fallbackRelayJoinCode = null;
+                    this.handleSyncErrorFeedback(errText, this.lastAttemptedJoinCode);
                 }
             }
         } catch (Throwable ignored) {
         }
     }
 
+    private void handleSyncErrorFeedback(String rawError, String attemptedCode) {
+        String errText = rawError != null ? rawError : "Ошибка";
+        String lowErr = errText.toLowerCase(Locale.ROOT);
+        if (lowErr.contains("replaced by newer connection")) {
+            return;
+        }
+        if (lowErr.contains("защищена паролем") && attemptedCode != null && !attemptedCode.isEmpty()) {
+            this.passwordPromptRoomCode = attemptedCode;
+        }
+        this.setUiFeedback(UiFeedbackLevel.ERROR, errText);
+        class_310 mc = class_310.method_1551();
+        sendChatAsync(mc, "§b♫ [Music Sync] §c" + errText);
+        this.refreshSyncScreenAsync();
+    }
+
     private void leaveRoomLocalOnly() {
         this.roomSessionGen.incrementAndGet();
         boolean wasHost = this.isHost;
+        this.activeRoomTransport = RoomTransport.NONE;
         this.pendingRoomAction = null;
         this.pendingJoinCode = null;
         this.pendingJoinPassword = null;
+        this.lastAttemptedJoinCode = null;
+        this.fallbackRelayJoinCode = null;
+        this.fallbackRelayJoinPassword = null;
+        this.fallbackRelayJoinDeadlineMs = 0L;
         this.currentRoom = null;
         this.isHost = false;
         this.roomIsRadio = false;
         this.roomHostName = "";
         this.roomHasPassword = false;
         this.currentRoomPassword = null;
+        this.hostReconnecting = false;
+        this.hostReconnectGraceSec = 0L;
         this.roomMembers.clear();
         this.resetHostSendSnapshot();
         this.clearSyncedPlaybackState(!wasHost);
@@ -1703,7 +2363,7 @@ public class PlayerBadgeManager {
     }
 
     private void handleIncomingRelayJson(String json) {
-        if (json == null || json.isEmpty() || this.pluginAvailable) {
+        if (json == null || json.isEmpty()) {
             return;
         }
         long nowRecv = System.currentTimeMillis();
@@ -1720,38 +2380,50 @@ public class PlayerBadgeManager {
                 long t2 = getJsonLong(obj, "server_send_ms", 0L);
                 int seq = getJsonInt(obj, "seq", 0);
                 this.pendingRustClockPings.remove(seq);
-                this.clockEstimator.recordSample(t0, t1, t2, nowRecv);
-                this.relayPingMs = (int) Math.max(0L, Math.min(9999L, this.clockEstimator.getBestRttMs()));
+                this.relayClockEstimator.recordSample(t0, t1, t2, nowRecv);
+                this.relayPingMs = (int) Math.max(0L, Math.min(9999L, this.relayClockEstimator.getBestRttMs()));
             } else if ("pong".equals(event)) {
                 long srvTime = getJsonLong(obj, "server_time_ms", 0L);
-                if (this.lastClockPingTime > 0L && srvTime > 0L) {
-                    this.clockEstimator.recordSample(this.lastClockPingTime, srvTime, srvTime, nowRecv);
-                    this.relayPingMs = (int) Math.max(0L, Math.min(9999L, this.clockEstimator.getBestRttMs()));
+                if (this.lastRelayClockPingTime > 0L && srvTime > 0L) {
+                    this.relayClockEstimator.recordSample(this.lastRelayClockPingTime, srvTime, srvTime, nowRecv);
+                    this.relayPingMs = (int) Math.max(0L, Math.min(9999L, this.relayClockEstimator.getBestRttMs()));
                 }
             } else if ("active_mod_users".equals(event) || "welcome".equals(event)) {
                 JsonArray arr = obj.has("users") && obj.get("users").isJsonArray()
                         ? obj.getAsJsonArray("users")
                         : (obj.has("server_players") && obj.get("server_players").isJsonArray() ? obj.getAsJsonArray("server_players") : null);
                 if (arr != null) {
+                    this.relayModUsers.clear();
                     for (int i = 0; i < arr.size(); i++) {
                         try {
                             JsonElement elem = arr.get(i);
                             if (elem != null && elem.isJsonPrimitive()) {
-                                registerModUser(UUID.fromString(elem.getAsString()));
+                                this.relayModUsers.add(UUID.fromString(elem.getAsString()));
                             }
                         } catch (Throwable ignored) {
                         }
                     }
+                    this.rebuildActiveModUsers();
                 }
                 if ("welcome".equals(event)) {
-                    this.requestServerRooms();
+                    WebSocket ws = this.relayWs;
+                    if (ws != null) {
+                        try {
+                            ws.sendText("{\"event\":\"list_server_rooms\"}", true);
+                        } catch (Throwable ignored) {
+                        }
+                    }
                 }
             } else if ("room_created".equals(event)) {
                 long gen = this.roomSessionGen.incrementAndGet();
+                this.activeRoomTransport = RoomTransport.RELAY;
+                this.lastAttemptedJoinCode = null;
                 this.currentRoom = getJsonString(obj, "room", "");
                 this.isHost = true;
                 this.roomIsRadio = false;
                 this.roomHasPassword = getJsonBoolean(obj, "has_password", false);
+                this.hostReconnecting = false;
+                this.hostReconnectGraceSec = 0L;
                 this.resetHostSendSnapshot();
                 if (obj.has("members") && obj.get("members").isJsonArray()) {
                     this.applyMembersArray(obj.getAsJsonArray("members"));
@@ -1759,62 +2431,83 @@ public class PlayerBadgeManager {
                     this.roomMembers.clear();
                     this.roomMembers.add(new RoomMember("Хост", "", true, this.relayPingMs, 0));
                 }
+                this.setUiFeedback(UiFeedbackLevel.SUCCESS, "Комната " + this.currentRoom + " создана");
                 class_310 mc = class_310.method_1551();
                 com.example.yandexmusichud.compat.VoiceChatCompat.onRoomJoined(this.currentRoom, "");
                 sendChatAsync(mc, "§b♫ [Music Sync] §aКомната создана! Код: §e" + this.currentRoom + (this.roomHasPassword ? " §6[С паролем]" : "") + " §7(Вход: §f/musicsync join " + this.currentRoom + "§7)");
                 if (mc != null) {
                     mc.execute(() -> {
-                        if (this.roomSessionGen.get() == gen && mc.field_1724 != null && this.roomMembers.size() == 1 && this.roomMembers.get(0).uuid().isEmpty()) {
-                            String realName = mc.field_1724.method_5477().getString();
-                            String realUuid = mc.field_1724.method_5667().toString();
-                            this.roomMembers.set(0, new RoomMember(realName, realUuid, true, this.relayPingMs, 0));
+                        if (this.roomSessionGen.get() == gen && this.roomMembers.size() == 1 && this.roomMembers.get(0).uuid().isEmpty()) {
+                            String realName = this.resolveLocalPlayerName(mc);
+                            String realUuid = this.resolveLocalPlayerUuidString(mc);
+                            this.roomMembers.set(0, new RoomMember(realName, realUuid != null ? realUuid : "", true, this.relayPingMs, 0));
                         }
                         if (mc.field_1755 instanceof MusicSyncScreen s) {
                             s.refreshUI();
                         }
                     });
                 }
+                this.requestServerRooms();
             } else if ("joined_room".equals(event)) {
-                long gen = this.roomSessionGen.incrementAndGet();
+                this.roomSessionGen.incrementAndGet();
+                this.activeRoomTransport = RoomTransport.RELAY;
+                this.lastAttemptedJoinCode = null;
                 this.currentRoom = getJsonString(obj, "room", "");
-                this.isHost = false;
+                class_310 mc = class_310.method_1551();
+                String localUuid = this.resolveLocalPlayerUuidString(mc);
+                String hostUuid = getJsonString(obj, "host_uuid", "");
+                this.isHost = localUuid != null && !hostUuid.isEmpty() && localUuid.equalsIgnoreCase(hostUuid);
                 this.roomIsRadio = false;
                 this.roomHasPassword = getJsonBoolean(obj, "has_password", false);
                 this.roomHostName = getJsonString(obj, "host_name", "Хост");
+                this.hostReconnecting = false;
+                this.hostReconnectGraceSec = 0L;
+                if (this.isHost) {
+                    this.resetHostSendSnapshot();
+                }
                 if (obj.has("members") && obj.get("members").isJsonArray()) {
                     this.applyMembersArray(obj.getAsJsonArray("members"));
                 } else {
                     this.roomMembers.clear();
-                    this.roomMembers.add(new RoomMember(this.roomHostName, "", true, 0, 0));
-                    this.roomMembers.add(new RoomMember("Игрок", "", false, this.relayPingMs, 0));
+                    this.roomMembers.add(new RoomMember(this.roomHostName, hostUuid, true, 0, 0));
+                    this.roomMembers.add(new RoomMember(this.resolveLocalPlayerName(mc), localUuid != null ? localUuid : "", false, this.relayPingMs, 0));
                 }
-                class_310 mc = class_310.method_1551();
+                this.setUiFeedback(UiFeedbackLevel.SUCCESS, "Вы в комнате " + this.currentRoom);
                 com.example.yandexmusichud.compat.VoiceChatCompat.onRoomJoined(this.currentRoom, this.roomHostName);
                 sendChatAsync(mc, "§b♫ [Music Sync] §aВы вошли в комнату §e" + this.currentRoom + " §7(Хост: §f" + this.roomHostName + "§7)");
                 long srvTime = getJsonLong(obj, "server_time_ms", 0L);
-                if (obj.has("track") && obj.get("track").isJsonObject()) {
+                if (!this.isHost && obj.has("track") && obj.get("track").isJsonObject()) {
                     this.parseTrackPayload(obj.getAsJsonObject("track"), srvTime);
                 }
                 this.refreshSyncScreenAsync();
             } else if ("kicked".equals(event)) {
-                String reason = getJsonString(obj, "reason", "Вы были исключены из комнаты.");
-                class_310 mc = class_310.method_1551();
-                sendChatAsync(mc, "§b♫ [Music Sync] §c" + reason);
-                this.leaveRoomLocalOnly();
-                this.refreshSyncScreenAsync();
+                if (this.activeRoomTransport == RoomTransport.RELAY || this.activeRoomTransport == RoomTransport.NONE) {
+                    String reason = getJsonString(obj, "reason", "Вы были исключены из комнаты.");
+                    class_310 mc = class_310.method_1551();
+                    sendChatAsync(mc, "§b♫ [Music Sync] §c" + reason);
+                    this.leaveRoomLocalOnly();
+                    this.setUiFeedback(UiFeedbackLevel.ERROR, reason);
+                    this.refreshSyncScreenAsync();
+                }
             } else if ("sync_track".equals(event)) {
+                if (this.activeRoomTransport != RoomTransport.RELAY) {
+                    return;
+                }
                 long srvTime = getJsonLong(obj, "server_time_ms", 0L);
                 if (!this.isHost && obj.has("track") && obj.get("track").isJsonObject()) {
                     this.parseTrackPayload(obj.getAsJsonObject("track"), srvTime);
                 }
             } else if ("room_members".equals(event)) {
+                if (this.activeRoomTransport != RoomTransport.RELAY) {
+                    return;
+                }
                 String rCode = getJsonString(obj, "room", "");
                 if (rCode.equals(this.currentRoom) && obj.has("members") && obj.get("members").isJsonArray()) {
                     this.applyMembersArray(obj.getAsJsonArray("members"));
                     this.refreshSyncScreenAsync();
                 }
             } else if ("server_rooms".equals(event)) {
-                this.publicRooms.clear();
+                List<PublicRoomInfo> next = new ArrayList<>();
                 if (obj.has("rooms") && obj.get("rooms").isJsonArray()) {
                     JsonArray arr = obj.getAsJsonArray("rooms");
                     for (int i = 0; i < arr.size(); i++) {
@@ -1823,19 +2516,25 @@ public class PlayerBadgeManager {
                             continue;
                         }
                         JsonObject r = el.getAsJsonObject();
-                        this.publicRooms.add(new PublicRoomInfo(
+                        next.add(new PublicRoomInfo(
                                 getJsonString(r, "code", ""),
                                 getJsonString(r, "host_name", ""),
                                 getJsonInt(r, "members_count", 1),
                                 getJsonBoolean(r, "has_password", false),
                                 false,
                                 getJsonString(r, "track_title", ""),
-                                getJsonString(r, "track_artist", "")
+                                getJsonString(r, "track_artist", ""),
+                                false
                         ));
                     }
                 }
+                this.relayPublicRooms = next;
+                this.rebuildMergedPublicRooms();
                 this.refreshSyncScreenAsync();
             } else if ("player_joined".equals(event)) {
+                if (this.activeRoomTransport != RoomTransport.RELAY) {
+                    return;
+                }
                 String pName = getJsonString(obj, "name", "Игрок");
                 String pUuid = getJsonString(obj, "uuid", "");
                 if (obj.has("members") && obj.get("members").isJsonArray()) {
@@ -1852,10 +2551,14 @@ public class PlayerBadgeManager {
                         this.roomMembers.add(new RoomMember(pName, pUuid, false, 0, 0));
                     }
                 }
+                this.setUiFeedback(UiFeedbackLevel.INFO, pName + " вошёл в комнату");
                 class_310 mc = class_310.method_1551();
                 sendChatAsync(mc, "§b♫ [Music Sync] §f" + pName + " §aприсоединился к вашей сессии!");
                 this.refreshSyncScreenAsync();
             } else if ("player_left".equals(event)) {
+                if (this.activeRoomTransport != RoomTransport.RELAY) {
+                    return;
+                }
                 String pName = getJsonString(obj, "name", "");
                 String pUuid = getJsonString(obj, "uuid", "");
                 if (obj.has("members") && obj.get("members").isJsonArray()) {
@@ -1863,39 +2566,65 @@ public class PlayerBadgeManager {
                 } else {
                     this.roomMembers.removeIf(m -> m.name().equalsIgnoreCase(pName) || (!pUuid.isEmpty() && m.uuid().equalsIgnoreCase(pUuid)));
                 }
+                String shownName = pName.isEmpty() ? "Игрок" : pName;
+                this.setUiFeedback(UiFeedbackLevel.INFO, shownName + " вышел");
                 class_310 mc = class_310.method_1551();
-                sendChatAsync(mc, "§b♫ [Music Sync] §7" + (pName.isEmpty() ? "Игрок" : pName) + " покинул комнату.");
+                sendChatAsync(mc, "§b♫ [Music Sync] §7" + shownName + " покинул комнату.");
                 this.refreshSyncScreenAsync();
             } else if ("host_reconnecting".equals(event)) {
+                if (this.activeRoomTransport != RoomTransport.RELAY) {
+                    return;
+                }
                 long graceMs = getJsonLong(obj, "grace_ms", 15000L);
+                long sec = Math.max(1L, graceMs / 1000L);
+                this.hostReconnecting = true;
+                this.hostReconnectGraceSec = sec;
+                this.setUiFeedback(UiFeedbackLevel.WARN, "Ждём переподключения хоста (" + sec + " с)");
                 class_310 mc = class_310.method_1551();
-                sendChatAsync(mc, "§b♫ [Music Sync] §eХост переподключается (ожидание " + Math.max(1L, graceMs / 1000L) + " сек)...");
+                sendChatAsync(mc, "§b♫ [Music Sync] §eХост переподключается (ожидание " + sec + " сек)...");
+                this.refreshSyncScreenAsync();
             } else if ("host_resumed".equals(event)) {
+                if (this.activeRoomTransport != RoomTransport.RELAY) {
+                    return;
+                }
                 String hName = getJsonString(obj, "host_name", "Хост");
+                this.hostReconnecting = false;
+                this.hostReconnectGraceSec = 0L;
+                this.setUiFeedback(UiFeedbackLevel.SUCCESS, "Хост " + hName + " вернулся");
                 class_310 mc = class_310.method_1551();
                 sendChatAsync(mc, "§b♫ [Music Sync] §aХост §f" + hName + " §aвернулся в сессию!");
+                this.refreshSyncScreenAsync();
             } else if ("host_transferred".equals(event)) {
+                if (this.activeRoomTransport != RoomTransport.RELAY) {
+                    return;
+                }
                 String hName = getJsonString(obj, "host_name", "Хост");
                 String hUuid = getJsonString(obj, "host_uuid", "");
                 this.roomHostName = hName;
                 class_310 mc = class_310.method_1551();
-                boolean amINewHost = mc != null && mc.field_1724 != null && mc.field_1724.method_5667().toString().equalsIgnoreCase(hUuid);
+                String localUuid = this.resolveLocalPlayerUuidString(mc);
+                boolean amINewHost = localUuid != null && !hUuid.isEmpty() && localUuid.equalsIgnoreCase(hUuid);
                 this.isHost = amINewHost;
+                this.hostReconnecting = false;
+                this.hostReconnectGraceSec = 0L;
                 if (amINewHost) {
                     this.resetHostSendSnapshot();
                 }
+                this.setUiFeedback(UiFeedbackLevel.INFO, "Новый хост: " + hName);
                 sendChatAsync(mc, "§b♫ [Music Sync] §eНовый организатор комнаты: §b" + hName);
                 this.refreshSyncScreenAsync();
             } else if ("room_closed".equals(event)) {
-                String reason = getJsonString(obj, "reason", "Комната закрыта");
-                class_310 mc = class_310.method_1551();
-                sendChatAsync(mc, "§b♫ [Music Sync] §cКомната закрыта: " + reason);
-                this.leaveRoomLocalOnly();
-                this.refreshSyncScreenAsync();
+                if (this.activeRoomTransport == RoomTransport.RELAY || this.activeRoomTransport == RoomTransport.NONE) {
+                    String reason = getJsonString(obj, "reason", "Комната закрыта");
+                    class_310 mc = class_310.method_1551();
+                    sendChatAsync(mc, "§b♫ [Music Sync] §cКомната закрыта: " + reason);
+                    this.leaveRoomLocalOnly();
+                    this.setUiFeedback(UiFeedbackLevel.WARN, reason);
+                    this.refreshSyncScreenAsync();
+                }
             } else if ("error".equals(event)) {
                 String msg = getJsonString(obj, "message", "Ошибка");
-                class_310 mc = class_310.method_1551();
-                sendChatAsync(mc, "§b♫ [Music Sync] §c" + msg);
+                this.handleSyncErrorFeedback(msg, this.lastAttemptedJoinCode);
             }
         } catch (Throwable ignored) {
         }

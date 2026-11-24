@@ -72,7 +72,7 @@ public class LocalMusicPlayer {
     private int sustainedDriftSign = 0;
     private volatile long lastCalculatedDriftMs = 0L;
     private volatile long lastSyncTimestamp = 0L;
-    private volatile String lastSyncStatusText = "ОЖИДАНИЕ";
+    private volatile String lastSyncStatusText = "Ожидание";
     private volatile int lastSyncStatusColor = 0xFFAAAAAA;
 
     private LocalMusicPlayer() {}
@@ -145,17 +145,17 @@ public class LocalMusicPlayer {
     public String getStreamSourceInfo() {
         TrackState st = com.example.yandexmusichud.hud.PlayerBadgeManager.INSTANCE.getSyncedTrack();
         if (st != null && st.directUrl() != null && !st.directUrl().isEmpty()) {
-            return "Прямой поток CDN (Zero-Token)";
+            return "Поток из сети";
         }
         LocalMusicTrack cur = this.getCurrentTrack();
         if (cur != null && cur.getPath() != null) {
             String p = cur.getPath().toString();
             if (p.contains("cache")) {
-                return "Сетевой кэш (Host-Shared)";
+                return "Кэш комнаты";
             }
-            return "Локальная музыка (" + cur.getFormat() + ")";
+            return "Локальный файл (" + cur.getFormat() + ")";
         }
-        return "В ожидании";
+        return "Ожидание";
     }
 
     public synchronized void init() {
@@ -294,7 +294,7 @@ public class LocalMusicPlayer {
             if (this.isPlaying) {
                 this.stop();
             }
-            this.lastSyncStatusText = "ОСТАНОВЛЕНО";
+            this.lastSyncStatusText = "Остановлено";
             this.lastSyncStatusColor = 0xFF888888;
             return;
         }
@@ -326,7 +326,7 @@ public class LocalMusicPlayer {
                 if (forceImmediate && absDrift > MANUAL_RESYNC_THRESHOLD_MS) {
                     this.seekTo(targetPos, false);
                 }
-                this.lastSyncStatusText = "ПАУЗА (±" + absDrift + " мс)";
+                this.lastSyncStatusText = "Пауза";
                 this.lastSyncStatusColor = 0xFFAAAAAA;
             } else {
                 if (absDrift > SYNC_DEADBAND_MS) {
@@ -343,17 +343,17 @@ public class LocalMusicPlayer {
                 if (shouldSeekForDrift(drift, forceImmediate, now, this.lastSeekOrStartWallMs, this.sustainedDriftStartMs)) {
                     this.sustainedDriftSign = 0;
                     this.sustainedDriftStartMs = 0L;
-                    this.lastSyncStatusText = "ПЕРЕМОТКА (" + (drift > 0L ? "+" : "") + drift + " мс)";
+                    this.lastSyncStatusText = "Подстройка (" + (drift > 0L ? "+" : "") + drift + " мс)";
                     this.lastSyncStatusColor = 0xFFFFAA00;
                     this.seekTo(targetPos, true);
                 } else if (absDrift <= 60L) {
-                    this.lastSyncStatusText = "ИДЕАЛЬНО (±" + absDrift + " мс)";
+                    this.lastSyncStatusText = "В такт (±" + absDrift + " мс)";
                     this.lastSyncStatusColor = 0xFF00F5D4;
                 } else if (absDrift <= SYNC_DEADBAND_MS) {
-                    this.lastSyncStatusText = "СИНХРОНИЗИРОВАНО (" + (drift > 0L ? "+" : "") + drift + " мс)";
+                    this.lastSyncStatusText = "В такт (" + (drift > 0L ? "+" : "") + drift + " мс)";
                     this.lastSyncStatusColor = 0xFF38BDF8;
                 } else {
-                    this.lastSyncStatusText = "ОЖИДАНИЕ ВЫРАВН. (" + (drift > 0L ? "+" : "") + drift + " мс)";
+                    this.lastSyncStatusText = "Выравнивание (" + (drift > 0L ? "+" : "") + drift + " мс)";
                     this.lastSyncStatusColor = 0xFFFFAA00;
                 }
             }
@@ -366,13 +366,13 @@ public class LocalMusicPlayer {
         if (found != null) {
             this.lastSyncedMissingKey = "";
             this.playTrack(found, targetPos, !shouldPlay);
-            this.lastSyncStatusText = "ТРЕК ЗАГРУЖЕН";
+            this.lastSyncStatusText = "Трек готов";
             this.lastSyncStatusColor = 0xFF00F5D4;
         } else {
             String key = (targetArtist + " - " + targetTitle).toLowerCase(Locale.ROOT);
             if (!key.equals(this.lastSyncedMissingKey)) {
                 this.lastSyncedMissingKey = key;
-                this.lastSyncStatusText = "ПОИСК ПОТОКА...";
+                this.lastSyncStatusText = "Загрузка трека…";
                 this.lastSyncStatusColor = 0xFFFFAA00;
                 SafeModeStreamer.INSTANCE.handleMissingSyncedTrack(state);
             }
