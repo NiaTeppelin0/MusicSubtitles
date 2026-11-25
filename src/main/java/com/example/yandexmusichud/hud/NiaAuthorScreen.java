@@ -161,16 +161,16 @@ extends class_437 {
             int vpX2 = cardX + leftW - 5;
             int vpY2 = pedestalY + 5;
             int vpH = vpY2 - vpY1;
-            float scale = 0.97f * (float)vpH * this.modelScale / 2.125f;
+            float scale = 0.96f * (float)vpH * this.modelScale / 2.48f;
             try {
-                context.method_70854(this.niaModel, SKIN_TEXTURE, scale, this.modelRotX, this.modelRotY, -1.0625f, vpX1, vpY1, vpX2, vpY2);
+                context.method_70854(this.niaModel, SKIN_TEXTURE, scale, this.modelRotX, this.modelRotY, -1.24f, vpX1, vpY1, vpX2, vpY2);
             }
             catch (Throwable t) {
                 t.printStackTrace();
             }
         }
         int titleY = cardY + 12;
-        context.method_27534(this.field_22793, (class_2561)class_2561.method_43470((String)"\u00a7b\u2726 Nia_FoxMaid \u2726"), centerX, titleY, -1);
+        context.method_27534(this.field_22793, (class_2561)class_2561.method_43470((String)"\u00a7b\u2726 Nia_The_Cat \u2726"), centerX, titleY, -1);
         context.method_27534(this.field_22793, (class_2561)class_2561.method_43470((String)"\u00a783D \u043c\u043e\u0434\u0435\u043b\u044c \u0430\u0432\u0442\u043e\u0440\u0430"), centerX, titleY + 10, -5592406);
         boolean hoverModel = mouseX >= cardX + 10 && mouseX <= cardX + leftW - 10 && mouseY >= cardY + 10 && mouseY <= cardY + cardH - 15;
         int hintY = cardY + cardH - 22;
